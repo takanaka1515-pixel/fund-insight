@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Safely refresh public mutual-fund NAV quotes for fund-insight.
+"""Safely refresh public mutual-fund NAVs and ETF closing prices for fund-insight.
 
 No brokerage login, private holding data, or account IDs are used. Public
 sources are verified; failed fetches preserve the previously saved quotes.
 """
 from __future__ import annotations
 
+import csv
 import datetime as dt
 from html.parser import HTMLParser
 import json
@@ -30,11 +31,37 @@ FUNDS = {
         "required_name": ("emaxis", "slim", "全世界株式", "オール", "カントリー"),
         "name": "eMAXIS Slim 全世界株式（オール・カントリー）",
     },
+    "invesco": {
+        "association_cd": "18312991", "isin": "JP90C0002EX1",
+        "required_name": ("インベスコ", "世界厳選株式オープン", "為替ヘッジなし", "毎月決算型"),
+        "name": "インベスコ 世界厳選株式オープン（為替ヘッジなし・毎月決算型）",
+    },
+    "wcm": {
+        "association_cd": "6831221A",
+        "required_name": ("WCM", "世界成長株厳選ファンド", "予想分配金提示型"),
+        "name": "WCM 世界成長株厳選ファンド（予想分配金提示型）",
+    },
+    "the5g": {
+        "association_cd": "64311215", "isin": "JP90C000LG75",
+        "required_name": ("次世代通信関連", "世界株式戦略ファンド", "予想分配金提示型"),
+        "name": "次世代通信関連 世界株式戦略ファンド（予想分配金提示型）",
+    },
+    "563a": {
+        "unit": "perunit",
+        "required_name": ("グローバルX", "NASDAQ100", "デイリー", "カバード", "コール", "ETF"),
+        "name": "グローバルX NASDAQ100・デイリー・カバード・コール ETF",
+    },
 }
 
 OFFICIAL = "https://developer.am.mufg.jp/fund_information_latest/fund_cd/{}"
 CHART = "https://www.am.mufg.jp/fund_file/chart/chart_data_{}.js"
 FALLBACK = "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code={}"
+RAKUTEN = "https://www.rakuten-sec.co.jp/web/fund/detail/?ID={}"
+WCM_CSV = "https://www.alamco.co.jp/fund/csv/171514_price.csv"
+ETF_SBI = (
+    "https://www.sbisec.co.jp/ETGate/WPLETsiR001Control/WPLETsiR001Ilst10/"
+    "getDetailOfStockPriceJP?OutSide=on&exchange_code=JPN&getFlg=on&stock_sec_code_mul=563A"
+)
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (compatible; fund-insight-personal/0.14)",
     "Accept": "application/json,text/html;q=0.9,*/*;q=0.8",
@@ -67,11 +94,13 @@ def check_day(day: str) -> dt.date:
 
 def make_quote(fid: str, date: str, nav: int, source: str, url: str) -> dict:
     day = check_day(date)
-    if not 1000 <= nav <= 500_000:
+    unit = FUNDS[fid].get("unit", "per10000")
+    minimum, maximum = (50, 100_000) if unit == "perunit" else (1000, 500_000)
+    if not minimum <= nav <= maximum:
         raise ValueError("価格が異常値: " + repr(nav))
     return {
         "fundId": fid, "date": day.isoformat(), "price": nav,
-        "unit": "per10000", "source": source, "sourceUrl": url,
+        "unit": unit, "source": source, "sourceUrl": url,
         "name": FUNDS[fid]["name"],
     }
 
@@ -90,7 +119,7 @@ def fetch_text(url: str) -> str:
             continue
         try:
             decoded = raw.decode(enc)
-            if "datasets" in decoded or '"ROWS"' in decoded or "基準価額" in decoded:
+            if "datasets" in decoded or '"ROWS"' in decoded or "基準価額" in decoded or ("現在値" in decoded and "前日終値" in decoded):
                 return decoded
         except (UnicodeError, LookupError):
             pass
@@ -183,9 +212,95 @@ def from_sbi_page(fid: str) -> dict:
                       "SBI証券・公開基準価額一覧（代替）", url)
 
 
+def visible_parts(html: str) -> list[str]:
+    parser = VisibleText()
+    parser.feed(html)
+    return [part for part in parser.values if part]
+
+
+def from_rakuten_page(fid: str) -> dict:
+    url = RAKUTEN.format(FUNDS[fid]["isin"])
+    content = fetch_text(url)
+    # Validate the page title, not a reference to the fund elsewhere on the page.
+    title = re.search(r"<title\b[^>]*>(.*?)</title>", content, re.I | re.S)
+    if not title:
+        raise ValueError("楽天証券のファンド名を確認できません")
+    check_name(fid, " ".join(visible_parts(title[1])))
+    history = re.search(
+        r"<h3\b[^>]*>\s*<span>基準価額の推移</span>\s*</h3>\s*"
+        r"(?:<!--.*?-->\s*)*<table\b[^>]*>(.*?)</table>",
+        content, re.I | re.S,
+    )
+    if not history:
+        raise ValueError("楽天証券の基準価額推移を確認できません")
+    rows = re.findall(
+        r"(20\d{2})年(\d{2})月(\d{2})日\n([\d,]+)\s*円",
+        "\n".join(visible_parts(history[1])),
+    )
+    values: dict[str, set[int]] = {}
+    for y, m, d, price in rows:
+        values.setdefault(f"{y}-{m}-{d}", set()).add(int(price.replace(",", "")))
+    if len(values) < 3 or any(len(items) != 1 for items in values.values()):
+        raise ValueError("楽天証券の基準価額履歴を検証できません")
+    latest = max(values)
+    return make_quote(fid, latest, next(iter(values[latest])),
+                      "楽天証券・公開基準価額の推移", url)
+
+
+def from_wcm_manager(fid: str) -> dict:
+    rows = [row for row in csv.reader(fetch_text(WCM_CSV).splitlines()) if row]
+    if len(rows) < 5 or rows[0][0].strip() != "171514" or len(rows[0]) < 2:
+        raise ValueError("WCM公式CSVのファンド番号を確認できません")
+    check_name(fid, rows[0][1])
+    if len(rows[1]) < 2 or [clean_name(x) for x in rows[1][:2]] != ["年月日", "基準価額(円)"]:
+        raise ValueError("WCM公式CSVの基準価額列を確認できません")
+    values: dict[str, set[int]] = {}
+    for row in rows[2:]:
+        if len(row) >= 2 and re.fullmatch(r"20\d{2}/\d{2}/\d{2}", row[0].strip()):
+            raw = row[1].strip().replace(",", "")
+            if raw.isdecimal():
+                values.setdefault(row[0].strip(), set()).add(int(raw))
+    if len(values) < 3 or any(len(items) != 1 for items in values.values()):
+        raise ValueError("WCM公式CSVの基準価額履歴を検証できません")
+    latest = max(values)
+    return make_quote(fid, latest, next(iter(values[latest])),
+                      "朝日ライフ アセットマネジメント・公式基準価額CSV", WCM_CSV)
+
+
+def from_sbi_etf(fid: str) -> dict:
+    parts = [unicodedata.normalize("NFKC", part) for part in visible_parts(fetch_text(ETF_SBI))]
+    identities = [parts[i-1] for i, part in enumerate(parts) if i and part == "(563A)"]
+    if len(identities) != 1:
+        raise ValueError("SBI証券の563A銘柄見出しを確認できません")
+    check_name(fid, identities[0])
+    # The first quote follows the instrument header. Require the exchange's
+    # closing marker C and the 15:30 JST timestamp; never use later PTS prices.
+    start = parts.index("(563A)")
+    quote = " ".join(parts[parts.index("現在値", start):][:9])
+    m = re.match(
+        r"^現在値\s+([\d,]+)\s*[↑↓]?\s*C\s*"
+        r"\((\d{2})/(\d{2})/(\d{2})\s+15:30\)\s+前日比(?:\s|$)",
+        quote,
+    )
+    if not m:
+        raise ValueError("563Aの東証終値マーク・基準日を確認できません")
+    price, y, month, day = m.groups()
+    return make_quote(fid, f"20{y}-{month}-{day}", int(price.replace(",", "")),
+                      "SBI証券・東証終値（1口）", ETF_SBI)
+
+
 def fetch_quote(fid: str) -> dict:
     failures = []
-    for method in (from_official, from_manager_chart, from_sbi_page):
+    cfg = FUNDS[fid]
+    if cfg.get("unit") == "perunit":
+        methods = (from_sbi_etf,)
+    elif fid == "wcm":
+        methods = (from_wcm_manager, from_sbi_page)
+    elif "fund_cd" in cfg:
+        methods = (from_official, from_manager_chart, from_sbi_page)
+    else:
+        methods = (from_rakuten_page, from_sbi_page)
+    for method in methods:
         try:
             return method(fid)
         except Exception as exc:
@@ -200,6 +315,7 @@ def main() -> int:
             raw = json.loads(OUT.read_text(encoding="utf-8"))
             for quote in raw.get("quotes", []):
                 if (isinstance(quote, dict) and quote.get("fundId") in FUNDS
+                        and quote.get("unit") == FUNDS[quote["fundId"]].get("unit", "per10000")
                         and isinstance(quote.get("price"), int)
                         and isinstance(quote.get("date"), str)):
                     previous[quote["fundId"]] = quote
@@ -244,7 +360,7 @@ def main() -> int:
             "quotes": [quotes[fid] for fid in FUNDS if fid in quotes],
         }
         OUT.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"公開価格: {len(quotes)}件 / 新規更新: {changed}件 / 自動更新対象: 2銘柄")
+    print(f"公開価格: {len(quotes)}件 / 新規更新: {changed}件 / 自動更新対象: {len(FUNDS)}銘柄")
     if changed == 0:
         print("NOTICE: 基準価額は更新されていません。取得先と公開元を確認してください")
     return 0
