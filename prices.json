@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-03T16:32:05+00:00",
+  "generatedAt": "2026-12-04T21:59:08+00:00",
   "quotes": [
     {
       "fundId": "sp500",
-      "date": "2026-12-03",
-      "price": 43929,
+      "date": "2026-12-04",
+      "price": 43969,
       "unit": "per10000",
-      "source": "SBI証券・公開基準価額一覧（代替）",
-      "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=03311187",
+      "source": "三菱UFJアセットマネジメント公式API",
+      "sourceUrl": "https://developer.am.mufg.jp/fund_information_latest/fund_cd/253266",
       "name": "eMAXIS Slim 米国株式（S&P500）"
     },
     {
       "fundId": "allcountry",
-      "date": "2026-12-03",
-      "price": 37124,
+      "date": "2026-12-04",
+      "price": 37156,
       "unit": "per10000",
-      "source": "SBI証券・公開基準価額一覧（代替）",
-      "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=0331418A",
+      "source": "三菱UFJアセットマネジメント公式API",
+      "sourceUrl": "https://developer.am.mufg.jp/fund_information_latest/fund_cd/253425",
       "name": "eMAXIS Slim 全世界株式（オール・カントリー）"
     }
   ]
