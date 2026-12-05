@@ -54,7 +54,7 @@ function parse(text){
    gross:isR?null:num(get('税込分配金')), nationalTax:isR?null:num(get('所得税')), localTax:isR?null:num(get('地方税')),
    mode:type==='reinvest'?'reinvest':'receive',kind:type==='income'?'ordinary':type==='capital'?'special':'unknown'
   }:null;
-  out.push({id,name,broker,account,bucket:account.includes('NISA')?'nisa':'taxable',type,day,settlement,qty,price,cost,unit:known?.[1]||10000,sig,...(payout?{payout}:{})});
+  out.push({id,name,broker,account,bucket:account.includes('NISA')?'nisa':'taxable',type,day,settlement,qty,price,cost,unit:known?.[1]||10000,sig,...(code&&code!=='-'?{code}:{}),...(payout?{payout}:{})});
  }
  return {broker,rows:out,ignored,invalid};
 }
@@ -64,7 +64,7 @@ function merge(old,rows){
  old.forEach((r,i)=>{if(!has.has(r.sig))has.set(r.sig,[]);has.get(r.sig).push(i);});
  for(const r of rows){const n=seen.get(r.sig)||0;seen.set(r.sig,n+1);const ix=has.get(r.sig)?.[n];
   if(ix===undefined)out.push(r);
-  else if(r.payout&&!out[ix].payout)out[ix]={...out[ix],payout:r.payout};
+  else if((r.payout&&!out[ix].payout)||(r.code&&!out[ix].code))out[ix]={...out[ix],...(r.payout?{payout:r.payout}:{}),...(r.code?{code:r.code}:{})};
  }
  return out;
 }
@@ -101,7 +101,8 @@ function derive(rows,reported={}){
   const activity=new Map();
   for(const r of today){const k=positionKey(r),v=(activity.get(k)||0);activity.set(k,v|(['sell','transferOut'].includes(r.type)?2:['buy','reinvest','points','transfer'].includes(r.type)?1:0));}
   for(const r of today){
-   const k=positionKey(r),b=buckets.get(k)||{qty:0,cost:0,gap:false,hasInflow:false,...{id:r.id,name:r.name,unit:r.unit,broker:r.broker,account:r.account}};buckets.set(k,b);
+   const k=positionKey(r),b=buckets.get(k)||{qty:0,cost:0,gap:false,hasInflow:false,...{id:r.id,name:r.name,code:r.code,unit:r.unit,broker:r.broker,account:r.account}};buckets.set(k,b);
+   if(!b.code&&r.code)b.code=r.code;
    if(activity.get(k)===3)warnings.add('同日中に買付と売却がある口座は、買付→売却の順で概算しています');
    if(['buy','reinvest','transfer','points'].includes(r.type)){
     b.qty+=r.qty;b.cost+=r.cost;b.hasInflow=true;
@@ -137,6 +138,28 @@ function derive(rows,reported={}){
 function navId(product){return /^先進国好配当株式ファンド\(3[ヵカか]月決算型\)$/.test(canon(product.name))?'divdevelop':product.id;}
 // Display dates are settlement dates, not inferred fund decision dates.
 const csvFundId=r=>{const id=navId(r);return id.startsWith('fund:')?'csv-'+[...id.slice(5)].map(c=>c.codePointAt(0).toString(16)).join('-'):id;};
+const catalogName=name=>canon(productName(name).replace(/\s*\(愛称[：:].*?\)\s*$/u,''));
+const fixedRoutes=[
+ {id:'sp500',code:'03311187',label:'eMAXIS Slim 米国株式（S&P500）',unit:10000},
+ {id:'allcountry',code:'0331418A',label:'eMAXIS Slim 全世界株式（オール・カントリー）',unit:10000},
+ {id:'563a',code:'563A',label:'グローバルX NASDAQ100・デイリー・カバード・コール ETF',unit:1},
+ {id:'nav-03319172',code:'03319172',label:'eMAXIS Slim 先進国株式インデックス（除く日本）',unit:10000}
+];
+function priceMatch(product, extra=[]){
+ const list=[...new Map([...fixedRoutes,...extra].map(r=>[r.id,r])).values()];
+ const inputCode=clean(product.code).toUpperCase(),inputName=catalogName(product.name);
+ const matchCode=inputCode?list.find(r=>r.code===inputCode):null;
+ const names=inputName?list.filter(r=>catalogName(r.label)===inputName):[];
+ const exact=names.length===1?names[0]:null;
+ // A code and a differently identified name must never bind automatically.
+ if(matchCode){
+  if(exact&&exact.id!==matchCode.id)return null;
+  if(inputName&&!exact&&!(matchCode.id==='563a'&&inputName==='gxnas100dカバコ')&&product.id!==matchCode.id)return null;
+  return matchCode;
+ }
+ if(inputCode&&(/^[0-9][0-9A-Z]{7}$/.test(inputCode)||/^JP[0-9A-Z]{10}$/.test(inputCode))&&exact)return null;
+ return exact;
+}
 const incomeIds=new Set(['invesco','wcm','the5g','563a','divdevelop']);
 const nisaSlot=a=>a.includes('成長')?'growth':a.includes('つみたて')||a.includes('積立')?'tsumitate':'unspecified';
 const defaultBucket=r=>incomeIds.has(navId(r))?'income':'other';
@@ -156,7 +179,7 @@ function bulkPlan({rows,affected=rows,reported={},assets=[],dividends=[],classif
   if(conflict){result.review.push({type:'home',row:b,reason:'既存の保有明細と重複の可能性。既存明細を優先'});continue;}
   if(b.qty<=1e-7){if(assets.some(a=>a.csvPositionKey===key))result.closed.push(key);continue;}
   if(!b.priceDate){result.review.push({type:'home',row:b,reason:'取引日以降の価格が未確認'});continue;}
-  result.assets.push({csvPositionKey:key,fundId:csvFundId(b),name:b.name,broker:b.broker,bucket:cat,slot,units:b.qty,cost:Math.round(b.cost),value:Math.round(b.qty*b.lastPrice/b.unit),autoPrice:true,updated:b.priceDate,priceDate:b.priceDate,priceSource:'CSV保有口数 × 確認済み価格'});
+  result.assets.push({csvPositionKey:key,fundId:csvFundId(b),name:b.name,marketCode:b.code||null,broker:b.broker,bucket:cat,slot,units:b.qty,cost:Math.round(b.cost),value:Math.round(b.qty*b.lastPrice/b.unit),autoPrice:true,updated:b.priceDate,priceDate:b.priceDate,priceSource:'CSV保有口数 × 確認済み価格'});
  }
  const existing=new Set(dividends.map(d=>d.csvPayoutKey).filter(Boolean)), counts=new Map();
  for(const r of scoped){
@@ -175,6 +198,6 @@ function bulkPlan({rows,affected=rows,reported={},assets=[],dividends=[],classif
  }
  return result;
 }
-const api={bulkPlan,defaultBucket,csvFundId,navId,parse,decode,positionKey,merge,pricesCSV,derive,instrument,canon,date};
+const api={priceMatch,bulkPlan,defaultBucket,csvFundId,navId,parse,decode,positionKey,merge,pricesCSV,derive,instrument,canon,date};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FundPerformance=api;
 })(globalThis);

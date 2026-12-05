@@ -114,3 +114,13 @@ test('一括: 不足した開始残高・価格なしは登録せず、手入力
  assert.equal(solved.assets[0].value,6000);
  assert.equal(solved.assets[0].bucket,'other');
 });
+
+test('価格カタログの正式名・銘柄コードだけを照合し、似た別商品や矛盾するコードを拒否',()=>{
+ const extra=[{id:'nav-0331c177',code:'0331C177',label:'ｅＭＡＸＩＳ Ｓｌｉｍ 新興国株式インデックス',unit:10000}];
+ assert.equal(p.priceMatch({code:'0331c177',name:'eMAXIS Slim 新興国株式インデックス／再投資型'},extra).id,'nav-0331c177');
+ assert.equal(p.priceMatch({name:'eMAXIS Slim 先進国株式インデックス（除く日本）'}).code,'03319172');
+ assert.equal(p.priceMatch({name:'eMAXIS Slim 先進国株式（含む日本）'}),null);
+ assert.equal(p.priceMatch({code:'03311187',name:'eMAXIS Slim 新興国株式インデックス'},extra),null);
+ assert.equal(p.priceMatch({code:'0331C177',name:'違うファンド'},extra),null);
+ assert.equal(p.priceMatch({code:'563A',name:'ＧＸ　ＮＡＳ１００　Ｄカバコ'}).unit,1);
+});
