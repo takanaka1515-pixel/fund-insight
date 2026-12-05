@@ -38,23 +38,26 @@ test('過去価格CSV: 再投資基準価額、単位違い、存在しない日
  for(const s of ['日付,分配金再投資基準価額\n2026/11/01,10000','日付,終値\n2026/11/01,900','日付,基準価額\n2026/02/30,900','日付,基準価額\n2026/11/01,900\n2026/11/01,1000'])assert.throws(()=>p.pricesCSV(s,10000));
 });
 
-test('SVG plot contains real coordinates for all three series even with a quote gap',()=>{
+test('SVG overlays a stepped acquisition line, shaded valuation and actual loss days without bridging missing quotes',()=>{
  const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
  const svg=vm.runInNewContext(html.slice(html.indexOf('function perfChart('),html.indexOf('function perfHistory('))+';perfChart(points,"2026-12-02")',{points:[
   {date:'2026-12-01',cost:10000,value:12000,pnl:2000},
   {date:'2026-12-02',cost:11000,value:null,pnl:null},
-  {date:'2026-12-03',cost:11000,value:14000,pnl:3000},
+  {date:'2026-12-03',cost:11000,value:10800,pnl:-200},
   {date:'2026-12-04',cost:11500,value:14500,pnl:3000}
  ]});
  assert.doesNotMatch(svg,/NaN|Infinity|undefined/);
- const coordinates=[...svg.matchAll(/<path d="([^"]*)" fill="none" stroke="([^"]*)"/g)];
- assert.equal(coordinates.length,3);
- assert.equal((coordinates[0][1].match(/L/g)||[]).length,3);
- assert.equal((coordinates[1][1].match(/M/g)||[]).length,2);
- assert.equal((coordinates[2][1].match(/M/g)||[]).length,2);
- assert.equal([...svg.matchAll(/<svg role=/g)].length,2);
- for(const [,coords] of coordinates)for(const [,y] of coords.matchAll(/,(\d+\.\d)/g))assert.ok(Number(y)>12&&Number(y)<135);
+ assert.equal([...svg.matchAll(/<svg /g)].length,1);
+ const step=svg.match(/<path class="perf-cost" d="([^"]*)"/)[1];
+ assert.equal([...step.matchAll(/H\d[^V]*V/g)].length,3);
+ const value=[...svg.matchAll(/<path class="perf-value" d="([^"]*)"/g)];
+ assert.equal(value.length,2);
+ assert.doesNotMatch(value[0][1],/L/);
+ assert.match(value[1][1],/L/);
+ assert.equal([...svg.matchAll(/class="perf-loss-band"/g)].length,1);
+ assert.equal([...svg.matchAll(/class="perf-area"/g)].length,1);
+ for(const coords of [step,...value.map(x=>x[1])])for(const [,y] of coords.matchAll(/,(\d+(?:\.\d+)?)/g))assert.ok(Number(y)>=17&&Number(y)<=192);
 });
 
 test('Missing prices identify distinct products rather than count duplicate holdings',()=>{

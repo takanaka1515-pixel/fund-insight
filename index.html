@@ -14,12 +14,25 @@
 @media(min-width:680px){.app{padding-left:24px;padding-right:24px}.tabbar{width:840px;left:50%;right:auto;transform:translateX(-50%)}.donut-area{grid-template-columns:240px 1fr}.donut{width:220px}}
 @media(max-width:450px){.app{padding:0 13px 20px}.top{padding:19px 1px}.card{padding:16px}.big-number{font-size:34px}.donut-area{grid-template-columns:1fr;justify-items:center;gap:16px}.donut{width:200px}.legend{width:100%}.form2{grid-template-columns:1fr 1fr}.asset-title{font-size:13px}.asset-val b{font-size:13px}.seg button{font-size:12px}}
 </style>
+<style>
+.perf-summary{margin:12px 0 8px;padding:12px 14px;border-radius:15px;background:#f1f6fd;color:#142844;text-align:center}
+.perf-summary .perf-value-main{display:block;color:#17479d;font-size:clamp(23px,6vw,35px);line-height:1.18;font-variant-numeric:tabular-nums;margin:2px 0 8px}
+.perf-summary .perf-numbers{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 14px;font-size:12px}
+.perf-summary .perf-numbers span{white-space:nowrap}
+.perf-summary .negative,.perf-loss-key{color:#a62737}
+.perf-summary .positive{color:#0d6b48}
+.perf-key{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 15px;font-size:11px;color:#354660;margin:5px 0}
+.perf-key i{width:16px;height:3px;display:inline-block;vertical-align:middle;border-radius:3px;margin-right:4px}
+.perf-key i.value{background:#2259ad}.perf-key i.cost{background:#6d7797}.perf-key i.loss{background:#de8b93;height:9px;opacity:.7}
+.perf-area{fill:#dceaff}.perf-value{stroke:#2259ad;stroke-width:2.3;color:#2259ad}.perf-cost{stroke:#6d7797;stroke-width:1.7;color:#6d7797}.perf-loss-band{fill:#faafb5;fill-opacity:.47}
+#perf-plot{cursor:crosshair;touch-action:pan-y}
+</style>
 </head>
 <body>
-<div class="app"><header class="top"><div class="brand"><div class="mark">投</div><div><h1>投信の中身</h1><small>資産と分配金の推移をチェック</small></div></div><span class="version">v0.16</span></header><main id="main"></main><div class="fine" style="margin:22px 4px 6px">このアプリは端末内で管理する個人用ツールです。証券口座とは直接連携していません。公開価格を取得でき、かつ保有数量・自動更新を設定した資産のみ評価額を更新できます。組入情報と保有数量は自動更新されません。端末データを消す前に「設定」からバックアップしてください。</div></div>
+<div class="app"><header class="top"><div class="brand"><div class="mark">投</div><div><h1>投信の中身</h1><small>資産と分配金の推移をチェック</small></div></div><span class="version">v0.17</span></header><main id="main"></main><div class="fine" style="margin:22px 4px 6px">このアプリは端末内で管理する個人用ツールです。証券口座とは直接連携していません。公開価格を取得でき、かつ保有数量・自動更新を設定した資産のみ評価額を更新できます。組入情報と保有数量は自動更新されません。端末データを消す前に「設定」からバックアップしてください。</div></div>
 <nav class="tabbar" id="tabs" aria-label="メインメニュー"></nav>
 <div id="modal-root"></div>
-<script src="./performance.js?v=0.16"></script>
+<script src="./performance.js?v=0.17"></script>
 <script>
 'use strict';
 const FUND_SEED=[
@@ -272,41 +285,57 @@ function choosePerfCandidate(el){
  if(el.checked)performanceSelection.add(el.value);else performanceSelection.delete(el.value);
 }
 function perfChart(points,active){
- if(!points.length)return '';
- const W=366,L=54,R=12,T=12,B=24;
- const stamp=d=>Date.parse(d+'T00:00:00Z'),start=stamp(points[0].date),end=stamp(points[points.length-1].date);
- const x=p=>start===end?(L+W-R)/2:L+(stamp(p.date)-start)/(end-start)*(W-L-R);
+ const W=366,H=218,L=42,R=10,T=17,B=26,endX=W-R,base=H-B;
+ const stamp=d=>Date.parse(d+'T00:00:00Z'),start=stamp(points[0].date),end=stamp(points.at(-1).date);
+ const x=p=>start===end?(L+endX)/2:L+(stamp(p.date)-start)/(end-start)*(endX-L);
  const target=points.find(p=>p.date===active);
- const colors={cost:'#3158a2',value:'#157b59',pnl:'#af4931'},names={cost:'投資元本',value:'評価額',pnl:'含み損益'};
- const axis=v=>Math.abs(v)>=10000?Number((v/10000).toFixed(2)).toLocaleString('ja-JP')+'万':Math.round(v).toLocaleString('ja-JP');
- function panel(title,keys,H,withZero){
-  const legend=keys.map(key=>'<span style="color:'+colors[key]+';margin-right:12px">● '+names[key]+'</span>').join('');
-  let lo=Infinity,hi=-Infinity;
-  for(const p of points)for(const k of keys)if(Number.isFinite(p[k])){lo=Math.min(lo,p[k]);hi=Math.max(hi,p[k]);}
-  const open='<div class="perf-panel" style="margin:12px 0"><div class="fine" style="margin-bottom:4px">'+legend+'</div>';
-  if(lo===Infinity)return open+'<p class="fine">選んだ期間には、価格がそろった日がありません。</p></div>';
-  if(withZero){lo=Math.min(0,lo);hi=Math.max(0,hi);}
-  const pad=Math.max(100,(hi-lo)*.1,hi===lo?Math.abs(hi)*.035:0);
-  const min=lo-pad,max=hi+pad;
-  const y=v=>T+(max-v)/(max-min)*(H-T-B);
-  const series=key=>{
-   let prev=false,path='',dots='';
-   const color=colors[key];
-   for(const p of points){
-    if(!Number.isFinite(p[key])){prev=false;continue;}
-    const px=x(p),py=y(p[key]);path+=(prev?'L':'M')+px.toFixed(1)+','+py.toFixed(1)+' ';
-    if(!prev||p.date===active)dots+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="'+(p.date===active?'3.3':'2.1')+'" fill="'+color+'"/>';
-    prev=true;
-   }
-   return path?'<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'+dots:'';
-  };
-  const horizontal=(v,attr)=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" '+attr+'/>';
-  const axisRows=[0,.3333,.6667,1].map(t=>max-(max-min)*t).map(v=>horizontal(v,'stroke="#dee8e5"')+'<text x="'+(L-6)+'" y="'+(y(v)+3)+'" text-anchor="end">'+axis(v)+'</text>').join('');
-  const marker=target?'<line x1="'+x(target)+'" x2="'+x(target)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="#829593" stroke-dasharray="3 3"/>':'';
-  const zero=withZero?horizontal(0,'stroke="#849b97" stroke-dasharray="3 3"'):'';
-  return open+'<svg role="img" aria-label="'+title+'（円）" viewBox="0 0 '+W+' '+H+'" style="display:block;width:100%;height:auto;font-size:9.5px;fill:#506561">'+axisRows+zero+marker+keys.map(series).join('')+'<text x="'+(start===end?(L+W-R)/2:L)+'" y="'+(H-5)+'"'+(start===end?' text-anchor="middle"':'')+'>'+points[0].date+'</text>'+(start===end?'':'<text text-anchor="end" x="'+(W-R)+'" y="'+(H-5)+'">'+points[points.length-1].date+'</text>')+'</svg></div>';
- }
- return panel('投資元本と評価額の推移',['cost','value'],158,false)+panel('含み損益の推移',['pnl'],123,true);
+ const runs=key=>{
+  const items=[];let run=[];
+  for(const p of points)if(Number.isFinite(p[key]))run.push(p);else if(run.length){items.push(run);run=[];}
+  if(run.length)items.push(run);
+  return items;
+ };
+ const peak=points.reduce((high,p)=>Math.max(high,p.cost??0,p.value??0),0);
+ const step=(()=>{const interval=Math.max(1,peak/4),scale=10**Math.floor(Math.log10(interval));return ([1,2,2.5,5,10].find(n=>n*scale>=interval)||10)*scale;})();
+ const top=Math.max(step,Math.ceil(peak/step)*step);
+ const y=v=>base-v/top*(base-T), fmt=v=>Math.round(v*10)/10;
+ const pair=(p,key)=>fmt(x(p))+','+fmt(y(p[key]));
+ const line=(key,stepwise=false)=>runs(key).map(run=>{
+  const d=run.map((p,i)=>i?(stepwise?'H'+fmt(x(p))+'V'+fmt(y(p[key])):'L'+pair(p,key)):'M'+pair(p,key)).join('');
+  return '<path class="perf-'+key+'" d="'+d+'" fill="none"/>'+
+   (run.length===1?'<circle class="perf-'+key+'" cx="'+fmt(x(run[0]))+'" cy="'+fmt(y(run[0][key]))+'" r="1.9" fill="currentColor"/>':'');
+ }).join('');
+ const area=runs('value').filter(run=>run.length>1).map(run=>
+  '<path class="perf-area" d="M'+run.map(p=>pair(p,'value')).join('L')+'L'+fmt(x(run.at(-1)))+','+base+'L'+fmt(x(run[0]))+','+base+'Z"/>').join('');
+ const axisUnit=top>=40000?10000:1;
+ const axisVal=v=>(v/axisUnit).toLocaleString('ja-JP',{maximumFractionDigits:2});
+ const grid=Array.from({length:Math.round(top/step)+1},(_,i)=>{
+  const yy=fmt(y(i*step));
+  return '<path d="M'+L+','+yy+'H'+endX+'" stroke="#dce5ef"/><text x="'+(L-5)+'" y="'+(yy+3)+'" text-anchor="end">'+axisVal(i*step)+'</text>';
+ }).join('');
+ const bands=points.map((p,i)=>{
+  if(!(p.pnl<0)||!(p.cost>0))return '';
+  const mid=x(p),a=Math.max(L,points[i-1]?(mid+x(points[i-1]))/2:mid-2),b=Math.min(endX,points[i+1]?(mid+x(points[i+1]))/2:mid+2);
+  return '<rect class="perf-loss-band" x="'+fmt(a)+'" y="'+T+'" width="'+Math.max(1,fmt(b-a))+'" height="'+(base-T)+'"/>';
+ }).join('');
+ const days=end===start?[points[0].date]:[points[0].date,...(end-start>=45*86400000?[new Date((start+end)/2).toISOString().slice(0,10)]:[]),points.at(-1).date];
+ const showYear=points[0].date.slice(0,4)!==points.at(-1).date.slice(0,4);
+ const dateText=days.map((d,i)=>{
+  const [yy,m,dd]=d.split('-').map(Number),label=(showYear?yy+'/':'')+m+'/'+dd;
+  return '<text text-anchor="'+(days.length===1?'middle':i===0?'start':i===days.length-1?'end':'middle')+'" x="'+fmt(x({date:d}))+'" y="'+(H-7)+'">'+label+'</text>';
+ }).join('');
+ const marker=target?'<path d="M'+fmt(x(target))+','+T+'V'+base+'" stroke="#64748b" stroke-dasharray="3 4"/>'+['cost','value'].map(key=>Number.isFinite(target[key])?'<circle class="perf-'+key+'" cx="'+fmt(x(target))+'" cy="'+fmt(y(target[key]))+'" r="3.1" fill="currentColor"/>':'').join(''):'';
+ return '<svg id="perf-plot" data-start="'+points[0].date+'" data-end="'+points.at(-1).date+'" role="img" aria-label="投資元本と評価額の推移。赤い帯は元本割れした日" viewBox="0 0 '+W+' '+H+'" style="display:block;width:100%;height:auto;font-size:9.5px;fill:#52637a" onclick="pickPerfChartDate(event)"><text x="'+(L-5)+'" y="9" text-anchor="end">'+(axisUnit===1?'円':'万円')+'</text>'+grid+area+bands+line('cost',true)+line('value')+marker+dateText+'</svg>';
+}
+function pickPerfChartDate(e){
+ const plot=e.currentTarget,box=plot.getBoundingClientRect();
+ if(!box.width||!plot.dataset.start||!plot.dataset.end)return;
+ const pos=Math.max(0,Math.min(1,((e.clientX-box.left)/box.width*366-42)/314));
+ const min=Date.parse(plot.dataset.start),max=Date.parse(plot.dataset.end);
+ const nearDate=min+(max-min)*pos;let closest,delta=Infinity;
+ for(const opt of $('#pf-day').options){const diff=Math.abs(Date.parse(opt.value)-nearDate);if(diff<delta){delta=diff;closest=opt.value;}}
+ if(!closest||closest===$('#pf-day').value)return;
+ const scroll=window.scrollY;setPerfFilter('day',closest);window.scrollTo(0,scroll);
 }
 function perfHistory(){
  const p=perfState(),groups=perfGroups(p.rows),enabled=groups.filter(g=>p.enabled[g.id]!==false),filter=performancePick;
@@ -319,7 +348,11 @@ function perfHistory(){
  if(final&&filter.range!=='all'){
   const start=new Date(final.date+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-Number(filter.range));points=points.filter(q=>q.date>=start.toISOString().slice(0,10));
  }
- const point=points.find(q=>q.date===filter.day)||points.at(-1),lastValued=points.slice().reverse().find(q=>q.value!==null);
+ const lastValued=points.slice().reverse().find(q=>q.value!==null);
+ const point=points.find(q=>q.date===filter.day)||lastValued||points.at(-1);
+ const covered=points.filter(q=>q.cost>0&&Number.isFinite(q.pnl));
+ const underwater=covered.filter(q=>q.pnl<0).length;
+ const ret=point?.cost>0&&Number.isFinite(point.pnl)?point.pnl/point.cost*100:null;
  const money=(n,sign=false)=>n===null||n===undefined?'未確認':sign?signYen(n):yen(n);
  const brokerName=x=>x==='rakuten'?'楽天証券':'松井証券';
  const labels=groups.map(g=>'<label style="display:block;margin:8px 0"><input data-perf-enabled type="checkbox" value="'+cleanHTML(g.id)+'" '+(p.enabled[g.id]===false?'':'checked')+' onchange="setPerfEnabled(this)"> '+cleanHTML(g.name)+'</label>').join('');
@@ -329,8 +362,12 @@ function perfHistory(){
  <section class="card"><b>取引履歴から集計</b>${performanceSaved?'<p class="fine" role="status">'+cleanHTML(performanceSaved)+'</p>':''}<p class="fine">全体は、表示対象にしたCSVの商品の合計です。既存の残高・スクショと合算しません。</p>
  <div class="form2">${select('商品','product',[['all','全体（選択商品）'],...groupPick])}${select('証券会社','broker',[['all','両口座'],['rakuten','楽天証券'],['matsui','松井証券']])}${select('口座区分','account',[['all','すべて'],...accountList.map(x=>[x,x])])}${select('期間','range',[['all','全期間'],['30','直近30日'],['90','直近90日'],['365','直近1年']])}</div>
  ${point?`<div class="field"><label for="pf-day">確認日</label><select id="pf-day" onchange="setPerfFilter('day',this.value)">${opts(points.slice().reverse().map(q=>[q.date,q.date+(q.value===null?'（価格・履歴不足）':'')]),point.date)}</select></div>
- <div class="grid-2" style="margin:10px 0"><div class="metric"><div class="label">投資元本（保有分の取得額）</div><b>${money(point.cost)}</b></div><div class="metric"><div class="label">含み損益</div><b>${money(point.pnl,true)}</b><div class="fine">評価額 ${money(point.value)}</div></div></div>
- ${perfChart(points,point.date)}${point.value===null?`<p class="alert">この日は${point.gap?'取引履歴が不足':'価格がない保有銘柄が'+point.missing+'本'}。${!point.gap&&point.missingNames?.length?' '+cleanHTML(point.missingNames.join('、'))+'。':''}評価額・含み損益は、価格がそろった日だけ表示します。${lastValued?' <button type="button" class="btn small secondary" onclick="setPerfFilter(\'day\',\''+lastValued.date+'\')">評価できる直近の日：'+lastValued.date+'</button>':''}</p>`:''}`:'<p class="alert">選択範囲の取引履歴がありません。下からCSVを取り込めます。</p>'}
+ <div class="perf-summary"><div class="fine">${point.date} 時点の評価額</div><strong class="perf-value-main">${money(point.value)}</strong>
+ <div class="perf-numbers"><span>投資元本 <b>${money(point.cost)}</b></span><span>含み損益 <b class="${point.pnl<0?'negative':point.pnl>0?'positive':''}">${money(point.pnl,true)}${ret===null?'':'（'+(ret>0?'+':'')+ret.toFixed(2)+'%）'}</b></span></div></div>
+ <div class="perf-key"><span><i class="value"></i>評価額</span><span><i class="cost"></i>投資元本</span><span class="perf-loss-key"><i class="loss"></i>元本割れ</span></div>
+ ${perfChart(points,point.date)}
+ <p class="fine" style="margin-top:6px">${covered.length?'元本割れ '+underwater.toLocaleString('ja-JP')+'日 ／ 評価できた保有日 '+covered.length.toLocaleString('ja-JP')+'日。 ':''}グラフをタップして日付を切り替え。価格がそろわない日は評価額の線をつなぎません。</p>
+ ${!filter.day&&lastValued&&lastValued!==points.at(-1)?'<p class="fine">それより新しい日付は価格・履歴が不足しています。</p>':''}${point.value===null?`<p class="alert">この日は${point.gap?'取引履歴が不足':'価格がない保有銘柄が'+point.missing+'本'}。${!point.gap&&point.missingNames?.length?' '+cleanHTML(point.missingNames.join('、'))+'。':''}評価額・含み損益は、価格がそろった日だけ表示します。${lastValued?' <button type="button" class="btn small secondary" onclick="setPerfFilter(\'day\',\''+lastValued.date+'\')">評価できる直近の日：'+lastValued.date+'</button>':''}</p>`:''}`:'<p class="alert">選択範囲の取引履歴がありません。下からCSVを取り込めます。</p>'}
  <p class="fine">元本は現在保有分の取得額の概算。売却分は平均取得額で除き、再投資を含みます。含み損益は評価額−元本で、確定損益・現金で受け取った分配金は含みません。取引開始時点からの履歴が必要です。</p>
  ${result.warnings.map(w=>'<p class="fine">'+cleanHTML(w)+'</p>').join('')}
  ${result.positions.filter(b=>b.qty>0||b.gap).map(b=>`<div class="distro-row"><span>${cleanHTML(b.name)}<br><small>${brokerName(b.broker)} ／ ${cleanHTML(b.account)} ／ ${amount(b.qty)}口</small></span><span class="fine">${b.priceDate?cleanHTML(b.priceDate)+'<br>'+yen(b.lastPrice)+(b.unit===1?' / 1口':' / 1万口'):'基準価額未取得'}</span></div>`).join('')}</section>
