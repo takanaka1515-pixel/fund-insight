@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f8f7">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="投信ログ">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>投信の中身｜マイ資産</title>
+<title>投信ログ</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='20' fill='%23147e68'/%3E%3Ctext x='40' y='55' font-size='50' text-anchor='middle' fill='white'%3E投%3C/text%3E%3C/svg%3E">
 <style>
 :root{--bg:#f7f8f7;--card:#fff;--ink:#192b2b;--sub:#71807e;--line:#e7ecea;--accent:#147e68;--accent2:#e7f4ef;--red:#e45b62;--blue:#4684c9;--gold:#d6a23f;--shadow:0 6px 24px rgba(12,48,44,.055)}
@@ -75,7 +76,7 @@
 </style>
 </head>
 <body>
-<div class="app"><header class="top"><div class="brand"><div class="mark">投</div><div><h1>投信の中身</h1><small>資産と分配金の推移をチェック</small></div></div><span class="version">v0.22</span></header><main id="main"></main><div class="fine" style="margin:22px 4px 6px">このアプリは端末内で管理する個人用ツールです。証券口座とは直接連携していません。公開価格を取得でき、かつ保有数量・自動更新を設定した資産のみ評価額を更新できます。組入情報と保有数量は自動更新されません。端末データを消す前に「設定」からバックアップしてください。</div></div>
+<div class="app"><header class="top"><div class="brand"><div class="mark">投</div><div><h1>投信ログ</h1><small>資産と分配金の推移をチェック</small></div></div><span class="version">v0.23</span></header><main id="main"></main><div class="fine" style="margin:22px 4px 6px">このアプリは端末内で管理する個人用ツールです。証券口座とは直接連携していません。公開価格を取得でき、かつ保有数量・自動更新を設定した資産のみ評価額を更新できます。組入情報と保有数量は自動更新されません。端末データを消す前に「設定」からバックアップしてください。</div></div>
 <nav class="tabbar" id="tabs" aria-label="メインメニュー"></nav>
 <div id="modal-root"></div>
 <dialog id="perf-zoom" aria-labelledby="perf-zoom-title" onclose="onPerfZoomClosed()">
@@ -685,7 +686,7 @@ function editFund(id){const f=fund(id);if(!f)return;showModal('組入情報：'+
 function saveFund(id){try{const f=fund(id),lines=$('#f-holdings').value.split('\n').map(x=>x.trim()).filter(Boolean),rows=lines.map((l,i)=>{const x=l.split(',').map(z=>z.trim());if(x.length<4||x.length>5||!x[0]||!x[1]||!x[2]||!Number.isFinite(+x[3])||+x[3]<0||+x[3]>100)throw Error(`${i+1}行目が正しくありません`);return[x[0],x[1],x[2],+x[3],x[4]||x[0]]});if(rows.length>300||rows.reduce((s,r)=>s+r[3],0)>100.5)throw Error('組入比率の合計は100％以内にしてください（最大300銘柄）');f.date=$('#f-date').value;f.source=$('#f-source').value.trim();f.basis=$('#f-basis').value.trim();f.holdings=rows;f.status='手動登録（要照合）';persist();closeModal();render()}catch(e){alert(e.message)}}
 function addFund(){showModal('新しい商品',`<div class="field"><label>表示名</label><input id="new-fund-name" placeholder="例：先進国好配当（正式名称）"></div><div class="field"><label>正式名称（任意）</label><input id="new-fund-full"></div>`,`<div class="btnrow"><button class="btn outline" onclick="closeModal()">キャンセル</button><button class="btn" onclick="saveNewFund()">追加する</button></div>`)}
 function saveNewFund(){const name=$('#new-fund-name').value.trim();if(!name){alert('名前を入力してください');return}const id='user-'+uid();state.funds.push({id,name,full:$('#new-fund-full').value.trim()||name,date:'',status:'組入未登録',basis:'',source:'',holdings:[]});persist();closeModal();render();}
-function exportData(){const blob=new Blob([JSON.stringify({format:'fund-insight-v02',exported:new Date().toISOString(),state},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='投信の中身_backup_'+new Date().toLocaleDateString('sv-SE')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function exportData(){const blob=new Blob([JSON.stringify({format:'fund-insight-v02',exported:new Date().toISOString(),state},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='投信ログ_backup_'+new Date().toLocaleDateString('sv-SE')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 async function importData(ev){const file=ev.target.files?.[0];if(!file)return;try{const obj=JSON.parse(await file.text()),d=obj.state||obj;if(!Array.isArray(d.assets)||!Array.isArray(d.funds)||!Array.isArray(d.dividends)||!Array.isArray(d.snapshots))throw Error('バックアップの形式が違います');d.manualPrices=d.manualPrices&&typeof d.manualPrices==='object'?d.manualPrices:{};if(!confirm(`既存データをすべて上書きして復元しますか？\n保有明細 ${d.assets.length} 件`))return;state=deep(d);persist();render();alert('復元しました')}catch(e){alert('復元できませんでした：'+e.message)}}
 function clearAssets(){if(!confirm('保有資産と分配金の記録をすべて削除しますか？\n組入銘柄データは残ります。'))return;if(!confirm('取り消しできません。バックアップは保存しましたか？'))return;state.assets=[];state.dividends=[];state.snapshots=[];persist();render()}
 const aliases=[['invesco',/インベスコ|世界厳選株式|世界厳選/i],['wcm',/WCM|世界成長株/i],['the5g',/次世代通信関連|次世代通信|THE\s*5G|5G\s*\(?予想/i],['563a',/563A|GX\s*N\s*A\s*S\s*1\s*0\s*0.{0,22}カバ|GX\s*NASDAQ\s*100.{0,22}カバ|NASDAQ\s*100.{0,22}カバード/i],['435a',/435A/i],['divdevelop',/先進国.{0,12}好配当/i],['sp500',/S\s*&\s*P\s*500|S&P500|米国株式.{0,12}500/i],['allcountry',/オール.?カントリー|オルカン|全世界株式/i],['bull43',/4[.．]3\s*倍|日本株4[.．]3/i]];
