@@ -19,6 +19,7 @@
 <div class="app"><header class="top"><div class="brand"><div class="mark">投</div><div><h1>投信の中身</h1><small>資産を分けて、投資先まで見える</small></div></div><span class="version">v0.15</span></header><main id="main"></main><div class="fine" style="margin:22px 4px 6px">このアプリは端末内で管理する個人用ツールです。証券口座とは直接連携していません。公開価格を取得でき、かつ保有数量・自動更新を設定した資産のみ評価額を更新できます。組入情報と保有数量は自動更新されません。端末データを消す前に「設定」からバックアップしてください。</div></div>
 <nav class="tabbar" id="tabs" aria-label="メインメニュー"></nav>
 <div id="modal-root"></div>
+<script src="./performance.js"></script>
 <script>
 'use strict';
 const FUND_SEED=[
@@ -53,6 +54,17 @@ const PRICE_UNITS={sp500:10000,allcountry:10000,invesco:10000,wcm:10000,the5g:10
 let publicQuotes={},priceInfo='公開価格ファイルを確認中',priceLoading=false;
 const priceFactor=id=>PRICE_UNITS[id]||10000;
 function validQuote(q){return q&&Number.isFinite(Number(q.price))&&Number(q.price)>0&&Number(q.price)<1e8&&/^\d{4}-\d{2}-\d{2}$/.test(q.date||'')&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&!Number.isNaN(Date.parse(q.date+'T00:00:00Z'))&&q.date<='2100-01-01';}
+// Reject a public quote if its declared unit does not match this fund.
+function validPublicQuote(q){return !!(q&&Object.hasOwn(PRICE_UNITS,q.fundId)&&validQuote(q)&&q.unit===(priceFactor(q.fundId)===1?'perunit':'per10000'));}
+function matchesPublicFund(id,name,q){
+ if(q?.source==='手入力')return true;
+ const n=String(name||'').normalize('NFKC').replace(/\s+/g,'');
+ if(['sp500','allcountry'].includes(id))return /eMAXISSlim/i.test(n);
+ if(id==='invesco')return /インベスコ|世界のベスト|世界厳選株式/.test(n)&&!/ヘッジあり|年[124]回|隔月|奇数月|偶数月/.test(n);
+ if(id==='wcm')return /WCM|世界成長株/.test(n.toUpperCase())&&!/年[124]回|資産成長型/.test(n);
+ if(id==='the5g')return /THE5G|次世代通信関連/i.test(n)&&!/年[124]回|資産成長型/.test(n);
+ return true;
+}
 function quoteFor(id){const a=publicQuotes[id],b=state.manualPrices?.[id];if(validQuote(b)&&(!validQuote(a)||b.date>=a.date))return b;return validQuote(a)?a:null;}
 function priceCaption(a){const q=quoteFor(a.fundId);if(!q)return '価格データ未取得';return q.date+' ／ '+yen(q.price)+(priceFactor(a.fundId)===1?'／1株（口）':'／1万口')+(q.source==='手入力'?'（手入力）':'（公開データ）');}
 function priceAmount(a,q){return Math.round(Number(a.units)/priceFactor(a.fundId)*Number(q.price));}
@@ -60,9 +72,7 @@ function applyPriceUpdates(force=false){
  let count=0,skipped=0;
  for(const a of state.assets){
   const q=quoteFor(a.fundId);
-  const n=String(a.name||'').normalize('NFKC');
-  // 同じ指数に投資する別運用会社の投信を、eMAXIS Slimの価格で評価しない。
-  const matchingFund=!['sp500','allcountry'].includes(a.fundId)||q?.source==='手入力'||/eMAXIS\s*Slim/i.test(n);
+  const matchingFund=matchesPublicFund(a.fundId,a.name,q);
   if(!a.autoPrice||!Number.isFinite(Number(a.units))||Number(a.units)<=0||!validQuote(q)||!matchingFund){skipped++;continue;}
   if(a.priceDate&&q.date<=a.priceDate)continue;
   // 評価額と原価の違いを保持する。分配金・約定・口数は推定しない。
@@ -79,7 +89,7 @@ async function loadPrices(){
   const r=await fetch('./prices.json?bust='+Date.now(),{cache:'no-store'});
   if(!r.ok)throw new Error('公開価格データがまだ配置されていません（HTTP '+r.status+'）');
   const data=await r.json();if(!data||!Array.isArray(data.quotes))throw new Error('価格ファイル形式が正しくありません');
-  publicQuotes={};for(const q of data.quotes)if(PRICE_UNITS[q.fundId]&&validQuote(q))publicQuotes[q.fundId]=q;
+  publicQuotes={};for(const q of data.quotes)if(validPublicQuote(q))publicQuotes[q.fundId]=q;
   priceInfo=Object.keys(publicQuotes).length?Object.keys(publicQuotes).length+'銘柄の公開価格を確認済み（'+(data.generatedAt||'時刻不明')+'）':'価格取得待ち：GitHub Actionsの初回実行が必要です';
   applyPriceUpdates(false);
  }catch(e){priceInfo=e.message;}
@@ -105,7 +115,7 @@ function priceCard(){
 function priceSettings(){
  const html=state.assets.map(a=>`<div class="mini-card"><b>${cleanHTML(fundName(a))}</b><div class="fine">${a.broker==='rakuten'?'楽天証券':'松井証券'} ／ ${a.bucket==='nisa'?'NISA':a.bucket==='income'?'高分配':'その他'} ${slotLabel(a)}</div><div class="fine">${cleanHTML(priceCaption(a))} ／ 現在の評価額 ${yen(a.value)}</div><div class="form2"><div class="field"><label>${priceFactor(a.fundId)===1?'保有株数・口数':'保有口数'}</label><input type="number" id="pu-${cleanHTML(a.id)}" inputmode="numeric" min="0" step="1" value="${a.units??''}"></div><div class="field"><label>自動更新</label><label style="display:flex;align-items:center;gap:9px;padding:11px 0"><input id="pa-${cleanHTML(a.id)}" type="checkbox" ${a.autoPrice?'checked':''} style="width:19px;min-height:19px">有効にする</label></div></div><button class="btn secondary small" onclick="savePriceUnits('${cleanHTML(a.id)}')">この明細の設定を保存</button></div>`).join('');
  const funds=state.funds.filter(f=>!publicQuotes[f.id]).map(f=>`<div class="mini-card"><b>${cleanHTML(f.name)}</b><div class="form2"><div class="field"><label>基準価額（ETFは1株の終値）</label><input id="pq-${cleanHTML(f.id)}" type="number" inputmode="decimal" min="1" step="any" value="${state.manualPrices?.[f.id]?.price||''}"></div><div class="field"><label>価格の基準日</label><input type="date" id="pd-${cleanHTML(f.id)}" value="${cleanHTML(state.manualPrices?.[f.id]?.date||snapshotDateKey())}"></div></div><button class="btn outline small" onclick="saveManualPrice('${cleanHTML(f.id)}')">価格を手入力で保存</button></div>`).join('');
- return `<section class="card" id="price-settings"><h3 style="margin:0">基準価額・ETF価格の更新</h3><p class="subtext">公開価格ファイルを読み込み、保有数量から評価額を計算します。公開データは現在eMAXIS Slim米国株式・オルカンの公式APIに対応しています。他の銘柄は価格を手入力できます。<b>保有数量と自動更新を登録するまでは、従来のスクショ金額を変えません。</b></p><div class="info">${cleanHTML(priceInfo)}。投信：基準価額×保有口数÷10,000、ETF：終値×保有株数。価格の基準日は銘柄ごとに異なり、証券会社の評価額と端数処理の差が出る場合があります。</div>${html||'<p class="fine">先に保有資産を登録してください。</p>'}<div class="actions"><button class="btn" onclick="applyPriceUpdates(true)">価格で評価額を更新</button><button class="btn secondary" onclick="loadPrices()">公開価格を再確認</button></div><div class="divider"></div><b>公開価格がない銘柄の手入力</b><p class="fine">ここで入力する価格は保有数量とは別にこの端末へ保存されます。取得元・日付を確認してください。</p>${funds}</section>`;
+ return `<section class="card" id="price-settings"><h3 style="margin:0">基準価額・ETF価格の更新</h3><p class="subtext">公開価格ファイルを読み込み、保有数量から評価額を計算します。自動取得の対象はS&P500・オルカン・インベスコ（為替ヘッジなし・毎月決算型）・WCMとTHE 5G（ともに予想分配金提示型）・563A（東証終値）です。取得できない銘柄は価格を手入力できます。<b>保有数量と自動更新を登録するまでは、従来のスクショ金額を変えません。</b></p><div class="info">${cleanHTML(priceInfo)}。投信：基準価額×保有口数÷10,000、ETF：終値×保有株数。価格の基準日は銘柄ごとに異なり、証券会社の評価額と端数処理の差が出る場合があります。</div>${html||'<p class="fine">先に保有資産を登録してください。</p>'}<div class="actions"><button class="btn" onclick="applyPriceUpdates(true)">価格で評価額を更新</button><button class="btn secondary" onclick="loadPrices()">公開価格を再確認</button></div><div class="divider"></div><b>公開価格がない銘柄の手入力</b><p class="fine">ここで入力する価格は保有数量とは別にこの端末へ保存されます。取得元・日付を確認してください。</p>${funds}</section>`;
 }
 const $=q=>document.querySelector(q);const $$=q=>Array.from(document.querySelectorAll(q));
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(err){alert('端末への保存ができませんでした。ブラウザの保存容量をご確認ください。');return false}}
@@ -187,7 +197,140 @@ function distributions(){const list=state.dividends.filter(d=>d.date.startsWith(
 function imports(){return `<h2 class="section-title" style="margin-top:0">スクショから登録</h2><section class="card"><div class="row"><b>① 取り込む口座を選択</b><span class="tag">端末内で解析</span></div><div class="form2"><div class="field"><label for="import-broker">証券口座</label><select id="import-broker" onchange="ui.importBroker=this.value">${opts(brokers.filter(x=>x[0]!=='all'),ui.importBroker)}</select></div><div class="field"><label for="import-bucket">資産の種類</label><select id="import-bucket" onchange="ui.importBucket=this.value">${opts(buckets.filter(x=>x[0]!=='all'),ui.importBucket)}</select></div></div><div class="divider"></div><b>② 証券会社のスクショを選択</b><div class="field"><label for="ocr-file">松井証券の保有銘柄一覧・楽天証券の商品詳細（複数枚可）</label><input id="ocr-file" type="file" accept="image/*" multiple onchange="readImages(event)"></div><div class="info">画像は端末内で文字認識し、この取り込み機能からサーバーに送信しません。松井証券の一覧は銘柄ごとに拡大して再解析します。数量も読み取りますが誤認識があるため、口座・分類・評価額・取得額・保有口数を必ず確認してください。保存前に自動更新のON/OFFを選べます。</div>${ui.ocrPreviews.length?`<div class="field"><b>元のスクショを見ながら確認</b><p class="fine">画像をタップすると大きく表示します。元画像はページを閉じると破棄されます。</p><div class="ocr-thumbs">${ui.ocrPreviews.map((x,i)=>`<button class="ocr-thumb" onclick="showPreview(${i})"><img src="${x}" alt="取り込んだスクショ ${i+1}"><small>画像 ${i+1} を拡大</small></button>`).join('')}</div></div>`:''}${ui.ocrNote?`<div class="alert">${cleanHTML(ui.ocrNote)}</div>`:''}<div id="ocr-area"></div></section><section class="card"><b>読み取った文字を手動で修正・再解析</b><div class="field"><label for="ocr-raw">認識したテキスト</label><textarea id="ocr-raw" style="min-height:140px" placeholder="スクショを選ぶと解析テキストが入ります。必要なら修正できます。">${cleanHTML(ui.ocrText)}</textarea></div><div class="actions"><button class="btn secondary" onclick="parseFromText()">テキストから候補を探す</button><button class="btn outline" onclick="assetForm()">手入力で登録</button></div><p class="fine">投資信託名が認識できない場合や評価額を抽出できない場合は、手入力を使ってください。OCRの結果だけで自動保存しません。</p></section><section class="card"><b>③ 登録する内容を確認</b>${candidateUI()}</section>`;}
 function candidateUI(){if(!ui.candidates.length)return `<p class="subtext">まだ登録候補がありません。上でスクショを読み取るか、手入力で追加できます。</p>`;return `<p class="fine">${ui.candidates.length}件の候補を検出しました。評価額・取得額・保有口数を元画像と照合してください。数量と価格が整合する候補は価格自動更新をONにできます。登録前は必ず確認してください。同じ商品・口座・区分・NISA投資枠の既存データだけを更新します。</p><div id="candidate-list">${ui.candidates.map((c,i)=>`<div class="candidate" data-candidate="${i}"><div class="row"><span class="candidate-title">候補 ${i+1}</span><label style="font-size:12px"><input type="checkbox" class="cand-keep" ${c.include?'checked':''}> 登録する</label></div><div class="field"><label>商品</label><select class="cand-fund">${opts([["custom","その他・自由入力"],...state.funds.map(f=>[f.id,f.name])],c.fundId||'custom')}</select></div><div class="field"><label>商品名（自由入力・照合用）</label><input class="cand-name" value="${cleanHTML(c.name||'')}"></div><div class="form2"><div class="field"><label>評価額（円）</label><input class="cand-value" inputmode="numeric" type="number" min="0" value="${c.value??''}"></div><div class="field"><label>取得額（円・任意）</label><input class="cand-cost" inputmode="numeric" type="number" min="0" value="${c.cost??''}"></div><div class="field"><label>${priceFactor(c.fundId)===1?'保有株数':'保有口数'}（スクショ読取／修正可）</label><input class="cand-units" inputmode="numeric" type="number" min="1" step="1" value="${c.units??''}" placeholder="読み取れない場合は空欄"></div><div class="field"><label>価格自動更新</label><label style="display:flex;align-items:center;gap:7px;padding:10px 0"><input type="checkbox" class="cand-auto" style="width:18px;min-height:18px" ${candidateAutoEligible(c)?'checked':''}> 有効にする</label></div><div class="field"> <div class="fine">${cleanHTML(candidatePriceNote(c))}</div></div><div class="field"><label>口座</label><select class="cand-broker">${opts(brokers.filter(x=>x[0]!=='all'),c.broker)}</select></div><div class="field"><label>区分</label><select class="cand-bucket" onchange="toggleCandidateNisaSlot(this)">${opts(buckets.filter(x=>x[0]!=='all'),c.bucket)}</select></div><div class="field cand-nisa-slot-field" style="display:${c.bucket==='nisa'?'block':'none'}"><label>NISA投資枠</label><select class="cand-slot">${opts(slots,c.slot||'unspecified')}</select></div></div><div class="fine">${cleanHTML(c.origin||'')}</div></div>`).join('')}</div><button class="btn" style="width:100%;margin-top:12px" onclick="saveCandidates()">チェックした候補を登録する</button>`}
 function settings(){return `<h2 class="section-title" style="margin-top:0">設定・データ管理</h2>${priceSettings()}<section class="card"><b>資産の登録とバックアップ</b><p class="subtext">資産・分配金・組入情報は、この端末のブラウザ領域に保存されます。GitHubの公開ファイルには書き込みません。</p><div class="actions"><button class="btn" onclick="assetForm()">資産を追加</button><button class="btn secondary" onclick="exportData()">バックアップ保存</button></div><div class="field"><label for="backup-file">バックアップから復元（JSONファイル）</label><input type="file" accept=".json,application/json" id="backup-file" onchange="importData(event)"></div><div class="alert">端末の買い替えやSafariのデータ削除で保存情報が失われる場合があります。時々バックアップをダウンロードしてください。バックアップには資産額が含まれるため、取り扱いに注意してください。</div></section><section class="card"><b>組入情報を編集する</b><p class="subtext">上位銘柄と比率を、月次レポートに合わせて手動で編集できます。公式資料の自動取り込みは未実装です。</p><div class="field"><label for="editfund">編集する投信・ETF</label><select id="editfund">${opts(state.funds.map(f=>[f.id,f.name]),state.funds[0].id)}</select></div><div class="actions"><button class="btn secondary" onclick="editFund($('#editfund').value)">組入銘柄を編集</button><button class="btn outline" onclick="addFund()">商品を追加</button></div></section><section class="card"><b>登録済みデータ</b><div class="grid-2" style="margin:12px 0"><div class="metric"><div class="label">保有明細</div><b>${state.assets.length}件</b></div><div class="metric"><div class="label">分配金の記録</div><b>${state.dividends.length}件</b></div></div><div class="actions"><button class="btn danger small" onclick="clearAssets()">資産と分配金を全削除</button></div></section><section class="card"><b>データの注意点</b><p class="subtext">初期のインベスコ・WCMには第三者資料由来の未照合値が含まれます。THE 5Gの掲載割合は投資先ファンドの割合であり、当該投信全体の割合とは異なります。563Aの中身は投資先ETFとオプションを含めて別途確認が必要です。NISAのS&P500・オルカンの組入データは未登録です。</p><p class="subtext">計算した「企業別・国別・業種別の金額」は掲載銘柄に基づく参考推計であり、正確な実質投資額とは限りません。投資判断には運用会社の公式資料を確認してください。</p></section>`;}
-function render(){const root=$('#main');root.innerHTML=ui.tab==='home'?home():ui.tab==='analysis'?analysis():ui.tab==='dividends'?distributions():ui.tab==='import'?imports():settings();const nav=[['home','ホーム','<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/>'],['analysis','中身分析','<circle cx="12" cy="12" r="9"/><path d="M12 3v9l7 5"/>'],['dividends','分配金','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 14h4M15 14h2"/>'],['import','取り込み','<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8M12 8v8"/>'],['settings','設定','<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.2-1.6l2-1.6-2-3.5-2.5 1a7 7 0 0 0-2.5-1.5l-.4-2.7h-4l-.4 2.7a7 7 0 0 0-2.5 1.5l-2.5-1-2 3.5 2 1.6a7 7 0 0 0 0 3.2l-2 1.6 2 3.5 2.5-1a7 7 0 0 0 2.5 1.5l.4 2.7h4l.4-2.7a7 7 0 0 0 2.5-1.5l2.5 1 2-3.5-2-1.6A7 7 0 0 0 19 12Z"/>']];$('#tabs').innerHTML=nav.map(([k,l,path])=>`<button class="${ui.tab===k?'active':''}" onclick="go('${k}')"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>${l}</button>`).join('');}
+let performancePreview=null,performanceNotice='',performanceRemote={},performanceLoaded=false;
+let performancePick={product:'all',broker:'all',account:'all',range:'all',day:''};
+function perfState(){
+ const p=state.performance;
+ if(!p||!Array.isArray(p.rows)||!p.quotes||typeof p.quotes!=='object'||!p.enabled||typeof p.enabled!=='object')state.performance={rows:[],quotes:{},enabled:{}};
+ return state.performance;
+}
+function perfGroups(rows){return [...new Map(rows.map(r=>[r.id,r])).values()].sort((a,b)=>a.name.localeCompare(b.name,'ja'));}
+function perfPriceSets(groups){
+ const p=perfState(),qs=Object.create(null);
+ for(const g of groups){
+  const q=qs[g.id]={...(performanceRemote[g.id]||{}),...(Object.prototype.hasOwnProperty.call(p.quotes,g.id)?p.quotes[g.id]:{})};
+  const latest=quoteFor(g.id);
+  if(validQuote(latest)&&(!latest.unit||latest.unit===(g.unit===1?'perunit':'per10000')))q[latest.date]=Number(latest.price);
+ }
+ return qs;
+}
+async function loadPerformanceHistory(){
+ if(performanceLoaded)return;performanceLoaded=true;
+ try{
+  const r=await fetch('./nav_history.json',{cache:'no-cache'});if(!r.ok)return;
+  const j=await r.json();if(j?.schemaVersion!==1||typeof j.series!=='object')return;
+  for(const [id,s] of Object.entries(j.series)){
+   if(!['sp500','allcountry','invesco','wcm','the5g','bull43','563a'].includes(id)||s.unit!==(id==='563a'?1:10000)||!Array.isArray(s.prices))continue;
+   performanceRemote[id]=Object.fromEntries(s.prices.filter(([d,p])=>FundPerformance.date(d)===d&&Number.isFinite(p)&&p>0));
+  }
+ }catch(_){}finally{if(ui.tab==='performance')render();}
+}
+async function previewPerformanceFile(el){
+ const file=el.files?.[0];if(!file)return;performancePreview=null;
+ try{
+  if(file.size>8000000)throw Error('8 MB以下の取引履歴CSVを選んでください');
+  const parsed=FundPerformance.parse(FundPerformance.decode(await file.arrayBuffer()));
+  performancePreview=parsed;
+  performanceNotice=parsed.rows.length?'表示したい商品を選んでから登録してください。':'投信または対応ETFの有効な取引を確認できませんでした。';
+ }catch(e){performanceNotice=e.message;}render();
+}
+function savePerfPreview(){
+ if(!performancePreview)return;
+ const ids=new Set($$('#perf-preview input[data-perf-candidate]:checked').map(el=>el.value));
+ if(!ids.size){alert('登録する商品を選んでください');return;}
+ const p=perfState(),old=p.rows,enabled={...p.enabled};
+ for(const id of ids)enabled[id]=true;
+ const next=FundPerformance.merge(old,performancePreview.rows.filter(r=>ids.has(r.id)));
+ state.performance={...p,rows:next,enabled};
+ if(!persist()){state.performance=p;return;}
+ performanceNotice='新規 '+(next.length-old.length)+' 件を保存。既存の保有明細・分配金は変更していません。';
+ performancePreview=null;performancePick={product:'all',broker:'all',account:'all',range:'all',day:''};render();
+}
+function setPerfEnabled(el){
+ const p=perfState(),old={...p.enabled};p.enabled[el.value]=el.checked;
+ if(!persist())p.enabled=old;
+ if(!el.checked&&performancePick.product===el.value)performancePick.product='all';
+ performancePick.day='';render();
+}
+function setPerfFilter(key,value){
+ performancePick[key]=value;
+ if(key!=='day')performancePick.day='';
+ if(key==='broker')performancePick.account='all';
+ render();
+}
+function perfChart(points,active){
+ if(!points.length)return '';
+ const W=700,H=208,L=84,R=14,T=14,B=29;
+ const min=Math.min(0,...points.flatMap(p=>[p.cost,p.value,p.pnl].filter(Number.isFinite))),max=Math.max(1,...points.flatMap(p=>[p.cost,p.value,p.pnl].filter(Number.isFinite)));
+ const timestamp=d=>Date.parse(d+'T00:00:00Z'),start=timestamp(points[0].date),end=timestamp(points[points.length-1].date);
+ const x=p=>start===end?(L+W-R)/2:L+(timestamp(p.date)-start)/(end-start)*(W-L-R);
+ const y=v=>T+(max-v)/(max-min)*(H-T-B);
+ const axis=v=>Math.abs(v)>=10000?Number((v/10000).toFixed(1)).toLocaleString('ja-JP')+'万':Math.round(v).toLocaleString('ja-JP');
+ const series=(key,color)=>{
+  let last=null,path='',dots='';
+  for(const p of points){
+   if(!Number.isFinite(p[key])){last=null;continue;}
+   const px=x(p),py=y(p);path+=(last?'L':'M')+px.toFixed(1)+','+py.toFixed(1)+' ';
+   if(!last||p.date===active||points.length<80)dots+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="'+(p.date===active?4:2)+'" fill="'+color+'"/>';
+   last=p;
+  }
+  return '<path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2.7"/>'+dots;
+ };
+ const axisRows=[0,.25,.5,.75,1].map(t=>max-(max-min)*t).map(v=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#e1e9e7"/><text x="'+(L-8)+'" y="'+(y(v)+4)+'" text-anchor="end">'+axis(v)+'</text>').join('');
+ const target=points.find(p=>p.date===active);
+ const graph='<svg role="img" aria-label="投資元本、評価額、含み損益の推移（円）" viewBox="0 0 '+W+' '+H+'" style="display:block;width:100%;height:auto;font-size:15px;fill:#516360;margin:8px 0">'+axisRows+(target?'<line x1="'+x(target)+'" x2="'+x(target)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="#9aacaa" stroke-dasharray="4 4"/>':'')+series('cost','#3158a2')+series('value','#157b59')+series('pnl','#af4931')+'<text x="'+L+'" y="'+(H-6)+'">'+points[0].date+'</text>'+(start===end?'':'<text text-anchor="end" x="'+(W-R)+'" y="'+(H-6)+'">'+points[points.length-1].date+'</text>')+'</svg>';
+ return '<div class="fine"><span style="color:#3158a2">● 投資元本</span>　<span style="color:#157b59">● 評価額</span>　<span style="color:#af4931">● 含み損益</span></div>'+graph;
+}
+function perfHistory(){
+ const p=perfState(),groups=perfGroups(p.rows),enabled=groups.filter(g=>p.enabled[g.id]!==false),pv=performancePreview,filter=performancePick;
+ const brokerRows=p.rows.filter(r=>filter.broker==='all'||r.broker===filter.broker);
+ const accountList=[...new Set(brokerRows.map(r=>r.account))].sort();
+ const active=new Set(enabled.map(g=>g.id)),rows=brokerRows.filter(r=>active.has(r.id)&&(filter.account==='all'||r.account===filter.account)&&(filter.product==='all'||r.id===filter.product));
+ const result=FundPerformance.derive(rows,perfPriceSets(enabled));
+ const final=result.points.at(-1);
+ let points=result.points;
+ if(final&&filter.range!=='all'){
+  const start=new Date(final.date+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-Number(filter.range));points=points.filter(q=>q.date>=start.toISOString().slice(0,10));
+ }
+ const point=points.find(q=>q.date===filter.day)||points.at(-1),lastValued=points.slice().reverse().find(q=>q.value!==null);
+ const money=(n,sign=false)=>n===null||n===undefined?'未確認':sign?signYen(n):yen(n);
+ const brokerName=x=>x==='rakuten'?'楽天証券':'松井証券';
+ const labels=groups.map(g=>'<label style="display:block;margin:8px 0"><input data-perf-enabled type="checkbox" value="'+cleanHTML(g.id)+'" '+(p.enabled[g.id]===false?'':'checked')+' onchange="setPerfEnabled(this)"> '+cleanHTML(g.name)+'</label>').join('');
+ const candidates=pv?perfGroups(pv.rows).map(g=>'<label style="display:block;margin:8px 0"><input type="checkbox" data-perf-candidate value="'+cleanHTML(g.id)+'" checked> '+cleanHTML(g.name)+' <span class="fine">（'+pv.rows.filter(r=>r.id===g.id).length+'件）</span></label>').join(''):'';
+ const select=(title,key,choices)=>'<div class="field"><label for="pf-'+key+'">'+title+'</label><select id="pf-'+key+'" onchange="setPerfFilter(\''+key+'\',this.value)">'+opts(choices,filter[key])+'</select></div>';
+ const groupPick=enabled.map(g=>[g.id,g.name]);
+ return `<h2 class="section-title" style="margin-top:0">投資の推移</h2>
+ <section class="card"><b>取引履歴から集計</b><p class="fine">全体は、表示対象にしたCSVの商品の合計です。既存の残高・スクショと合算しません。</p>
+ <div class="form2">${select('商品','product',[['all','全体（選択商品）'],...groupPick])}${select('証券会社','broker',[['all','両口座'],['rakuten','楽天証券'],['matsui','松井証券']])}${select('口座区分','account',[['all','すべて'],...accountList.map(x=>[x,x])])}${select('期間','range',[['all','全期間'],['30','直近30日'],['90','直近90日'],['365','直近1年']])}</div>
+ ${point?`<div class="field"><label for="pf-day">確認日</label><select id="pf-day" onchange="setPerfFilter('day',this.value)">${opts(points.slice().reverse().map(q=>[q.date,q.date+(q.value===null?'（価格・履歴不足）':'')]),point.date)}</select></div>
+ <div class="grid-2" style="margin:10px 0"><div class="metric"><div class="label">投資元本（保有分の取得額）</div><b>${money(point.cost)}</b></div><div class="metric"><div class="label">含み損益</div><b>${money(point.pnl,true)}</b><div class="fine">評価額 ${money(point.value)}</div></div></div>
+ ${perfChart(points,point.date)}${point.value===null?`<p class="alert">この日は${point.gap?'取引履歴が不足':'価格がない保有銘柄が'+point.missing+'本'}。正確に評価できる日だけ表示します。${lastValued?' 直近の評価可能日：'+lastValued.date+'。':''}</p>`:''}`:'<p class="alert">選択範囲の取引履歴がありません。下からCSVを取り込めます。</p>'}
+ <p class="fine">元本は現在保有分の取得額の概算。売却分は平均取得額で除き、再投資を含みます。含み損益は評価額−元本で、確定損益・現金で受け取った分配金は含みません。取引開始時点からの履歴が必要です。</p>
+ ${result.warnings.map(w=>'<p class="fine">'+cleanHTML(w)+'</p>').join('')}
+ ${result.positions.filter(b=>b.qty>0||b.gap).map(b=>`<div class="distro-row"><span>${cleanHTML(b.name)}<br><small>${brokerName(b.broker)} ／ ${cleanHTML(b.account)} ／ ${amount(b.qty)}口</small></span><span class="fine">${b.priceDate?cleanHTML(b.priceDate)+'<br>'+yen(b.lastPrice)+(b.unit===1?' / 1口':' / 1万口'):'基準価額未取得'}</span></div>`).join('')}</section>
+ <section class="card"><b>取引履歴CSVを取り込む</b><p class="fine">楽天証券の精算履歴、松井証券の投資信託取引履歴。ファイルは端末内だけで読み取ります。</p><input id="performance-file" type="file" accept=".csv,text/csv" onchange="previewPerformanceFile(this)">
+ ${performanceNotice?'<p class="fine">'+cleanHTML(performanceNotice)+'</p>':''}
+ ${pv?`<div id="perf-preview"><p class="fine">${brokerName(pv.broker)}：取込候補 ${pv.rows.length}件 ／ 対象外 ${pv.ignored}件 ／ 読み取れない行 ${pv.invalid}件</p>${candidates}${candidates?'<button class="btn" onclick="savePerfPreview()">選んだ商品を登録</button>':''}</div>`:''}
+ ${labels?'<details style="margin-top:14px"><summary>表示する商品を選ぶ</summary>'+labels+'</details>':''}</section>
+ ${groups.length?`<section class="card"><details><summary>価格がない商品に基準価額を追加</summary><p class="fine">公開価格、CSV内の約定単価、追加入力を使います。運用会社の価格履歴を入れると、取引のない日も表示できます。投信は1万口、ETFは1口の価格を指定してください。</p><div class="field"><label for="perf-price-fund">商品</label><select id="perf-price-fund">${opts(groups.map(g=>[g.id,g.name]),filter.product)}</select></div><div class="form2"><div class="field"><label for="perf-price-date">日付</label><input id="perf-price-date" type="date"></div><div class="field"><label for="perf-price-value">価格（円）</label><input id="perf-price-value" type="number" inputmode="decimal" min="0.01" step="any"></div></div><button class="btn secondary" onclick="savePerfManual()">この日の価格を保存</button><div class="field" style="margin-top:10px"><label for="perf-nav-file">価格履歴CSV（日付,基準価額 または 日付,終値）</label><input id="perf-nav-file" type="file" accept=".csv,text/csv" onchange="loadPerfNav(this)"></div></details></section>`:''}`;
+}
+function updatePerfQuotes(id,quotes){
+ const p=perfState(),old=p.quotes;p.quotes={...old,[id]:{...old[id],...quotes}};
+ if(!persist()){p.quotes=old;return false;}render();return true;
+}
+function savePerfManual(){
+ const id=$('#perf-price-fund').value,d=FundPerformance.date($('#perf-price-date').value),n=Number($('#perf-price-value').value);
+ if(!d||!(n>0&&n<1e8)){alert('日付と価格を確認してください');return;}
+ if(updatePerfQuotes(id,{[d]:n}))alert('この日の価格を保存しました');
+}
+async function loadPerfNav(el){
+ const f=el.files?.[0];if(!f)return;
+ const g=perfGroups(perfState().rows).find(g=>g.id===$('#perf-price-fund').value);if(!g)return;
+ try{if(f.size>8000000)throw Error('8 MB以下の価格履歴CSVを選んでください');const qs=FundPerformance.pricesCSV(FundPerformance.decode(await f.arrayBuffer()),g.unit);if(updatePerfQuotes(g.id,qs))alert(Object.keys(qs).length+'日分の価格を保存しました');}
+ catch(e){alert(e.message);}
+}
+
+function render(){const root=$('#main');root.innerHTML=ui.tab==='home'?home():ui.tab==='performance'?perfHistory():ui.tab==='dividends'?distributions():ui.tab==='import'?imports():settings();const nav=[['home','ホーム','<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/>'],['performance','投資の推移','<circle cx="12" cy="12" r="9"/><path d="M12 3v9l7 5"/>'],['dividends','分配金','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 14h4M15 14h2"/>'],['import','取り込み','<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 12h8M12 8v8"/>'],['settings','設定','<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.2-1.6l2-1.6-2-3.5-2.5 1a7 7 0 0 0-2.5-1.5l-.4-2.7h-4l-.4 2.7a7 7 0 0 0-2.5 1.5l-2.5-1-2 3.5 2 1.6a7 7 0 0 0 0 3.2l-2 1.6 2 3.5 2.5-1a7 7 0 0 0 2.5 1.5l.4 2.7h4l.4-2.7a7 7 0 0 0 2.5-1.5l2.5 1 2-3.5-2-1.6A7 7 0 0 0 19 12Z"/>']];$('#tabs').innerHTML=nav.map(([k,l,path])=>`<button class="${ui.tab===k?'active':''}" onclick="go('${k}')"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>${l}</button>`).join('');}
 function go(tab){ui.tab=tab;ui.modal='';$('#modal-root').innerHTML='';render();window.scrollTo({top:0,behavior:'instant'})}function changeBucket(v){ui.bucket=v;render()}function changeBroker(v){ui.broker=v;render()}function changeAnalysis(v){ui.analysis=v;render()}function changeYear(v){ui.year=+v;render()}
 function showModal(title,body,actions=''){ui.modal=title;$('#modal-root').innerHTML=`<div class="modal-cover" onclick="if(event.target===this)closeModal()"><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h2>${cleanHTML(title)}</h2><button class="icon-btn" aria-label="閉じる" onclick="closeModal()">✕</button></div><div class="divider"></div>${body}${actions}</section></div>`}
 function closeModal(){ui.modal='';$('#modal-root').innerHTML='';}
@@ -384,7 +527,7 @@ function quantityFromFocusedText(text, fundId, value){
 function candidateAutoEligible(c){
  const q=quoteFor(c.fundId),qty=Number(c.units),amount=Number(c.value);
  if(!validQuote(q)||!Number.isSafeInteger(qty)||qty<=0||!Number.isFinite(amount)||amount<=0||c.unitConflict||c.suspicious||c.derived)return false;
- if(['sp500','allcountry'].includes(c.fundId)&&q.source!=='手入力'&&!/eMAXIS\s*Slim/i.test(String(c.name||'')))return false;
+ if(!matchesPublicFund(c.fundId,c.name,q))return false;
  const estimated=Math.round(qty/priceFactor(c.fundId)*Number(q.price));
  // 撮影日と最新基準日が違うことはあるが、桁ズレを自動有効化しない。
  return estimated>0&&Math.abs(estimated-amount)/Math.max(estimated,amount)<=.08;
@@ -952,7 +1095,7 @@ function saveCandidates(){
   if(autoRequested&&(!Number.isSafeInteger(Number(units))||Number(units)<=0)){alert('自動更新には保有口数・株数が必要です');return;}
   const q=quoteFor(fundId);
   if(autoRequested&&!validQuote(q)){alert('この銘柄の価格データがありません。自動更新のチェックを外して登録してください');return;}
-  if(autoRequested&&['sp500','allcountry'].includes(fundId)&&q.source!=='手入力'&&!/eMAXIS\s*Slim/i.test(name)){alert('別運用会社の投信をeMAXIS Slimの価格で更新できません');return;}
+  if(autoRequested&&!matchesPublicFund(fundId,name,q)){alert('自動取得の対象商品と登録名が一致しません。商品名・コースを確認してください');return;}
   if(autoRequested){
    const calculated=Math.round(Number(units)/priceFactor(fundId)*Number(q.price));
    if(calculated<=0||Math.abs(calculated-value)/Math.max(calculated,value)>.08){
@@ -981,6 +1124,7 @@ function saveCandidates(){
 
 render();
 loadPrices();
+loadPerformanceHistory();
 </script>
 </body>
 </html>
