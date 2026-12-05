@@ -270,7 +270,7 @@ function perfChart(points,active){
   let last=null,path='',dots='';
   for(const p of points){
    if(!Number.isFinite(p[key])){last=null;continue;}
-   const px=x(p),py=y(p);path+=(last?'L':'M')+px.toFixed(1)+','+py.toFixed(1)+' ';
+   const px=x(p),py=y(p[key]);path+=(last?'L':'M')+px.toFixed(1)+','+py.toFixed(1)+' ';
    if(!last||p.date===active||points.length<80)dots+='<circle cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" r="'+(p.date===active?4:2)+'" fill="'+color+'"/>';
    last=p;
   }
@@ -304,7 +304,7 @@ function perfHistory(){
  <div class="form2">${select('商品','product',[['all','全体（選択商品）'],...groupPick])}${select('証券会社','broker',[['all','両口座'],['rakuten','楽天証券'],['matsui','松井証券']])}${select('口座区分','account',[['all','すべて'],...accountList.map(x=>[x,x])])}${select('期間','range',[['all','全期間'],['30','直近30日'],['90','直近90日'],['365','直近1年']])}</div>
  ${point?`<div class="field"><label for="pf-day">確認日</label><select id="pf-day" onchange="setPerfFilter('day',this.value)">${opts(points.slice().reverse().map(q=>[q.date,q.date+(q.value===null?'（価格・履歴不足）':'')]),point.date)}</select></div>
  <div class="grid-2" style="margin:10px 0"><div class="metric"><div class="label">投資元本（保有分の取得額）</div><b>${money(point.cost)}</b></div><div class="metric"><div class="label">含み損益</div><b>${money(point.pnl,true)}</b><div class="fine">評価額 ${money(point.value)}</div></div></div>
- ${perfChart(points,point.date)}${point.value===null?`<p class="alert">この日は${point.gap?'取引履歴が不足':'価格がない保有銘柄が'+point.missing+'本'}。正確に評価できる日だけ表示します。${lastValued?' 直近の評価可能日：'+lastValued.date+'。':''}</p>`:''}`:'<p class="alert">選択範囲の取引履歴がありません。下からCSVを取り込めます。</p>'}
+ ${perfChart(points,point.date)}${point.value===null?`<p class="alert">この日は${point.gap?'取引履歴が不足':'価格がない保有銘柄が'+point.missing+'本'}。${!point.gap&&point.missingNames?.length?' '+cleanHTML(point.missingNames.join('、'))+'。':''}評価額・含み損益は、価格がそろった日だけ表示します。${lastValued?' <button type="button" class="btn small secondary" onclick="setPerfFilter(\'day\',\''+lastValued.date+'\')">評価できる直近の日：'+lastValued.date+'</button>':''}</p>`:''}`:'<p class="alert">選択範囲の取引履歴がありません。下からCSVを取り込めます。</p>'}
  <p class="fine">元本は現在保有分の取得額の概算。売却分は平均取得額で除き、再投資を含みます。含み損益は評価額−元本で、確定損益・現金で受け取った分配金は含みません。取引開始時点からの履歴が必要です。</p>
  ${result.warnings.map(w=>'<p class="fine">'+cleanHTML(w)+'</p>').join('')}
  ${result.positions.filter(b=>b.qty>0||b.gap).map(b=>`<div class="distro-row"><span>${cleanHTML(b.name)}<br><small>${brokerName(b.broker)} ／ ${cleanHTML(b.account)} ／ ${amount(b.qty)}口</small></span><span class="fine">${b.priceDate?cleanHTML(b.priceDate)+'<br>'+yen(b.lastPrice)+(b.unit===1?' / 1口':' / 1万口'):'基準価額未取得'}</span></div>`).join('')}</section>
