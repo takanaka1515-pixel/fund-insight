@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-04T21:59:08+00:00",
+  "generatedAt": "2026-12-05T04:52:08+00:00",
   "quotes": [
     {
       "fundId": "sp500",
@@ -19,6 +19,42 @@
       "source": "三菱UFJアセットマネジメント公式API",
       "sourceUrl": "https://developer.am.mufg.jp/fund_information_latest/fund_cd/253425",
       "name": "eMAXIS Slim 全世界株式（オール・カントリー）"
+    },
+    {
+      "fundId": "invesco",
+      "date": "2026-12-04",
+      "price": 8624,
+      "unit": "per10000",
+      "source": "楽天証券・公開基準価額の推移",
+      "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C0002EX1",
+      "name": "インベスコ 世界厳選株式オープン（為替ヘッジなし・毎月決算型）"
+    },
+    {
+      "fundId": "wcm",
+      "date": "2026-12-04",
+      "price": 10795,
+      "unit": "per10000",
+      "source": "朝日ライフ アセットマネジメント・公式基準価額CSV",
+      "sourceUrl": "https://www.alamco.co.jp/fund/csv/171514_price.csv",
+      "name": "WCM 世界成長株厳選ファンド（予想分配金提示型）"
+    },
+    {
+      "fundId": "the5g",
+      "date": "2026-12-04",
+      "price": 11408,
+      "unit": "per10000",
+      "source": "楽天証券・公開基準価額の推移",
+      "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C000LG75",
+      "name": "次世代通信関連 世界株式戦略ファンド（予想分配金提示型）"
+    },
+    {
+      "fundId": "563a",
+      "date": "2026-12-04",
+      "price": 934,
+      "unit": "perunit",
+      "source": "SBI証券・東証終値（1口）",
+      "sourceUrl": "https://www.sbisec.co.jp/ETGate/WPLETsiR001Control/WPLETsiR001Ilst10/getDetailOfStockPriceJP?OutSide=on&exchange_code=JPN&getFlg=on&stock_sec_code_mul=563A",
+      "name": "グローバルX NASDAQ100・デイリー・カバード・コール ETF"
     }
   ]
 }
