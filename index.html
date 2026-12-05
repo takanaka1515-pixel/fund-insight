@@ -54,6 +54,17 @@ const PRICE_UNITS={sp500:10000,allcountry:10000,invesco:10000,wcm:10000,the5g:10
 let publicQuotes={},priceInfo='公開価格ファイルを確認中',priceLoading=false;
 const priceFactor=id=>PRICE_UNITS[id]||10000;
 function validQuote(q){return q&&Number.isFinite(Number(q.price))&&Number(q.price)>0&&Number(q.price)<1e8&&/^\d{4}-\d{2}-\d{2}$/.test(q.date||'')&&/^\d{4}-\d{2}-\d{2}$/.test(q.date)&&!Number.isNaN(Date.parse(q.date+'T00:00:00Z'))&&q.date<='2100-01-01';}
+// Reject a public quote if its declared unit does not match this fund.
+function validPublicQuote(q){return !!(q&&Object.hasOwn(PRICE_UNITS,q.fundId)&&validQuote(q)&&q.unit===(priceFactor(q.fundId)===1?'perunit':'per10000'));}
+function matchesPublicFund(id,name,q){
+ if(q?.source==='手入力')return true;
+ const n=String(name||'').normalize('NFKC').replace(/\s+/g,'');
+ if(['sp500','allcountry'].includes(id))return /eMAXISSlim/i.test(n);
+ if(id==='invesco')return /インベスコ|世界のベスト|世界厳選株式/.test(n)&&!/ヘッジあり|年[124]回|隔月|奇数月|偶数月/.test(n);
+ if(id==='wcm')return /WCM|世界成長株/.test(n.toUpperCase())&&!/年[124]回|資産成長型/.test(n);
+ if(id==='the5g')return /THE5G|次世代通信関連/i.test(n)&&!/年[124]回|資産成長型/.test(n);
+ return true;
+}
 function quoteFor(id){const a=publicQuotes[id],b=state.manualPrices?.[id];if(validQuote(b)&&(!validQuote(a)||b.date>=a.date))return b;return validQuote(a)?a:null;}
 function priceCaption(a){const q=quoteFor(a.fundId);if(!q)return '価格データ未取得';return q.date+' ／ '+yen(q.price)+(priceFactor(a.fundId)===1?'／1株（口）':'／1万口')+(q.source==='手入力'?'（手入力）':'（公開データ）');}
 function priceAmount(a,q){return Math.round(Number(a.units)/priceFactor(a.fundId)*Number(q.price));}
@@ -61,9 +72,7 @@ function applyPriceUpdates(force=false){
  let count=0,skipped=0;
  for(const a of state.assets){
   const q=quoteFor(a.fundId);
-  const n=String(a.name||'').normalize('NFKC');
-  // 同じ指数に投資する別運用会社の投信を、eMAXIS Slimの価格で評価しない。
-  const matchingFund=!['sp500','allcountry'].includes(a.fundId)||q?.source==='手入力'||/eMAXIS\s*Slim/i.test(n);
+  const matchingFund=matchesPublicFund(a.fundId,a.name,q);
   if(!a.autoPrice||!Number.isFinite(Number(a.units))||Number(a.units)<=0||!validQuote(q)||!matchingFund){skipped++;continue;}
   if(a.priceDate&&q.date<=a.priceDate)continue;
   // 評価額と原価の違いを保持する。分配金・約定・口数は推定しない。
@@ -80,7 +89,7 @@ async function loadPrices(){
   const r=await fetch('./prices.json?bust='+Date.now(),{cache:'no-store'});
   if(!r.ok)throw new Error('公開価格データがまだ配置されていません（HTTP '+r.status+'）');
   const data=await r.json();if(!data||!Array.isArray(data.quotes))throw new Error('価格ファイル形式が正しくありません');
-  publicQuotes={};for(const q of data.quotes)if(PRICE_UNITS[q.fundId]&&validQuote(q))publicQuotes[q.fundId]=q;
+  publicQuotes={};for(const q of data.quotes)if(validPublicQuote(q))publicQuotes[q.fundId]=q;
   priceInfo=Object.keys(publicQuotes).length?Object.keys(publicQuotes).length+'銘柄の公開価格を確認済み（'+(data.generatedAt||'時刻不明')+'）':'価格取得待ち：GitHub Actionsの初回実行が必要です';
   applyPriceUpdates(false);
  }catch(e){priceInfo=e.message;}
@@ -106,7 +115,7 @@ function priceCard(){
 function priceSettings(){
  const html=state.assets.map(a=>`<div class="mini-card"><b>${cleanHTML(fundName(a))}</b><div class="fine">${a.broker==='rakuten'?'楽天証券':'松井証券'} ／ ${a.bucket==='nisa'?'NISA':a.bucket==='income'?'高分配':'その他'} ${slotLabel(a)}</div><div class="fine">${cleanHTML(priceCaption(a))} ／ 現在の評価額 ${yen(a.value)}</div><div class="form2"><div class="field"><label>${priceFactor(a.fundId)===1?'保有株数・口数':'保有口数'}</label><input type="number" id="pu-${cleanHTML(a.id)}" inputmode="numeric" min="0" step="1" value="${a.units??''}"></div><div class="field"><label>自動更新</label><label style="display:flex;align-items:center;gap:9px;padding:11px 0"><input id="pa-${cleanHTML(a.id)}" type="checkbox" ${a.autoPrice?'checked':''} style="width:19px;min-height:19px">有効にする</label></div></div><button class="btn secondary small" onclick="savePriceUnits('${cleanHTML(a.id)}')">この明細の設定を保存</button></div>`).join('');
  const funds=state.funds.filter(f=>!publicQuotes[f.id]).map(f=>`<div class="mini-card"><b>${cleanHTML(f.name)}</b><div class="form2"><div class="field"><label>基準価額（ETFは1株の終値）</label><input id="pq-${cleanHTML(f.id)}" type="number" inputmode="decimal" min="1" step="any" value="${state.manualPrices?.[f.id]?.price||''}"></div><div class="field"><label>価格の基準日</label><input type="date" id="pd-${cleanHTML(f.id)}" value="${cleanHTML(state.manualPrices?.[f.id]?.date||snapshotDateKey())}"></div></div><button class="btn outline small" onclick="saveManualPrice('${cleanHTML(f.id)}')">価格を手入力で保存</button></div>`).join('');
- return `<section class="card" id="price-settings"><h3 style="margin:0">基準価額・ETF価格の更新</h3><p class="subtext">公開価格ファイルを読み込み、保有数量から評価額を計算します。公開データは現在eMAXIS Slim米国株式・オルカンの公式APIに対応しています。他の銘柄は価格を手入力できます。<b>保有数量と自動更新を登録するまでは、従来のスクショ金額を変えません。</b></p><div class="info">${cleanHTML(priceInfo)}。投信：基準価額×保有口数÷10,000、ETF：終値×保有株数。価格の基準日は銘柄ごとに異なり、証券会社の評価額と端数処理の差が出る場合があります。</div>${html||'<p class="fine">先に保有資産を登録してください。</p>'}<div class="actions"><button class="btn" onclick="applyPriceUpdates(true)">価格で評価額を更新</button><button class="btn secondary" onclick="loadPrices()">公開価格を再確認</button></div><div class="divider"></div><b>公開価格がない銘柄の手入力</b><p class="fine">ここで入力する価格は保有数量とは別にこの端末へ保存されます。取得元・日付を確認してください。</p>${funds}</section>`;
+ return `<section class="card" id="price-settings"><h3 style="margin:0">基準価額・ETF価格の更新</h3><p class="subtext">公開価格ファイルを読み込み、保有数量から評価額を計算します。自動取得の対象はS&P500・オルカン・インベスコ（為替ヘッジなし・毎月決算型）・WCMとTHE 5G（ともに予想分配金提示型）・563A（東証終値）です。取得できない銘柄は価格を手入力できます。<b>保有数量と自動更新を登録するまでは、従来のスクショ金額を変えません。</b></p><div class="info">${cleanHTML(priceInfo)}。投信：基準価額×保有口数÷10,000、ETF：終値×保有株数。価格の基準日は銘柄ごとに異なり、証券会社の評価額と端数処理の差が出る場合があります。</div>${html||'<p class="fine">先に保有資産を登録してください。</p>'}<div class="actions"><button class="btn" onclick="applyPriceUpdates(true)">価格で評価額を更新</button><button class="btn secondary" onclick="loadPrices()">公開価格を再確認</button></div><div class="divider"></div><b>公開価格がない銘柄の手入力</b><p class="fine">ここで入力する価格は保有数量とは別にこの端末へ保存されます。取得元・日付を確認してください。</p>${funds}</section>`;
 }
 const $=q=>document.querySelector(q);const $$=q=>Array.from(document.querySelectorAll(q));
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(err){alert('端末への保存ができませんでした。ブラウザの保存容量をご確認ください。');return false}}
@@ -518,7 +527,7 @@ function quantityFromFocusedText(text, fundId, value){
 function candidateAutoEligible(c){
  const q=quoteFor(c.fundId),qty=Number(c.units),amount=Number(c.value);
  if(!validQuote(q)||!Number.isSafeInteger(qty)||qty<=0||!Number.isFinite(amount)||amount<=0||c.unitConflict||c.suspicious||c.derived)return false;
- if(['sp500','allcountry'].includes(c.fundId)&&q.source!=='手入力'&&!/eMAXIS\s*Slim/i.test(String(c.name||'')))return false;
+ if(!matchesPublicFund(c.fundId,c.name,q))return false;
  const estimated=Math.round(qty/priceFactor(c.fundId)*Number(q.price));
  // 撮影日と最新基準日が違うことはあるが、桁ズレを自動有効化しない。
  return estimated>0&&Math.abs(estimated-amount)/Math.max(estimated,amount)<=.08;
@@ -1086,7 +1095,7 @@ function saveCandidates(){
   if(autoRequested&&(!Number.isSafeInteger(Number(units))||Number(units)<=0)){alert('自動更新には保有口数・株数が必要です');return;}
   const q=quoteFor(fundId);
   if(autoRequested&&!validQuote(q)){alert('この銘柄の価格データがありません。自動更新のチェックを外して登録してください');return;}
-  if(autoRequested&&['sp500','allcountry'].includes(fundId)&&q.source!=='手入力'&&!/eMAXIS\s*Slim/i.test(name)){alert('別運用会社の投信をeMAXIS Slimの価格で更新できません');return;}
+  if(autoRequested&&!matchesPublicFund(fundId,name,q)){alert('自動取得の対象商品と登録名が一致しません。商品名・コースを確認してください');return;}
   if(autoRequested){
    const calculated=Math.round(Number(units)/priceFactor(fundId)*Number(q.price));
    if(calculated<=0||Math.abs(calculated-value)/Math.max(calculated,value)>.08){
