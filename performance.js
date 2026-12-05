@@ -110,13 +110,14 @@ function derive(rows,reported={}){
    }
   }
   if(!buckets.size)continue;
-  let cost=0,value=0,missing=0,gap=false;
+  let cost=0,value=0,gap=false;const missingByProduct=new Map();
   for(const b of buckets.values()){
    if(b.gap)gap=true;cost+=b.cost;if(b.qty<=0)continue;
-   const p=quotes[b.id]?.[d];if(!(p>0))missing++;else value+=Math.round(b.qty*p/b.unit);
+   const p=quotes[b.id]?.[d];if(!(p>0))missingByProduct.set(b.id,b.name);else value+=Math.round(b.qty*p/b.unit);
   }
   // Do not carry forward a price or show a partial valuation as the total.
-  points.push({date:d,cost:gap?null:Math.round(cost),value:missing||gap?null:value,pnl:missing||gap?null:Math.round(value-cost),missing,gap});
+  const missing=missingByProduct.size;
+  points.push({date:d,cost:gap?null:Math.round(cost),value:missing||gap?null:value,pnl:missing||gap?null:Math.round(value-cost),missing,missingNames:[...missingByProduct.values()],gap});
  }
  const positions=[...buckets.values()].map(b=>{
   const latest=Object.entries(quotes[b.id]||{}).filter(([d,p])=>p>0&&d>=lastTrade[b.id]).sort((a,c)=>c[0].localeCompare(a[0]))[0];

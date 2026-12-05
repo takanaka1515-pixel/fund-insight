@@ -37,3 +37,33 @@ test('過去価格CSV: 再投資基準価額、単位違い、存在しない日
  assert.deepEqual(p.pricesCSV('基準日,基準価額\n2026/11/01,"10,000"',10000),{'2026-11-01':10000});
  for(const s of ['日付,分配金再投資基準価額\n2026/11/01,10000','日付,終値\n2026/11/01,900','日付,基準価額\n2026/02/30,900','日付,基準価額\n2026/11/01,900\n2026/11/01,1000'])assert.throws(()=>p.pricesCSV(s,10000));
 });
+
+test('SVG plot contains real coordinates for all three series even with a quote gap',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ const svg=vm.runInNewContext(html.slice(html.indexOf('function perfChart('),html.indexOf('function perfHistory('))+';perfChart(points,"2026-12-02")',{points:[
+  {date:'2026-12-01',cost:10000,value:12000,pnl:2000},
+  {date:'2026-12-02',cost:11000,value:null,pnl:null},
+  {date:'2026-12-03',cost:11000,value:14000,pnl:3000},
+  {date:'2026-12-04',cost:11500,value:14500,pnl:3000}
+ ]});
+ assert.doesNotMatch(svg,/NaN|Infinity|undefined/);
+ const coordinates=[...svg.matchAll(/<path d="([^"]*)" fill="none" stroke="([^"]*)"/g)];
+ assert.equal(coordinates.length,3);
+ assert.equal((coordinates[0][1].match(/L/g)||[]).length,3);
+ assert.equal((coordinates[1][1].match(/M/g)||[]).length,2);
+ assert.equal((coordinates[2][1].match(/M/g)||[]).length,2);
+ assert.ok(svg.includes('M84.0,65.2'));
+});
+
+test('Missing prices identify distinct products rather than count duplicate holdings',()=>{
+ const rows=p.parse([rHeader,
+  rline('2026/11/01','株式投信購入',s,'10000','10000','-','10000','特定'),
+  rline('2026/11/01','株式投信購入')].join('\n')).rows;
+ const other={...rows[0],id:'fund:sample',name:'架空投信',day:'2026-11-02'};
+ const day=p.derive([...rows,other]).points.at(-1);
+ assert.equal(day.missing,1);
+ assert.deepEqual(day.missingNames,['eMAXIS Slim 米国株式(S&P500)']);
+ assert.equal(day.value,null);
+ assert.equal(day.cost,30000);
+});
