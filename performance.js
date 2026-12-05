@@ -125,6 +125,8 @@ function derive(rows,reported={}){
  });
  return {points,positions,warnings:[...warnings]};
 }
-const api={parse,decode,positionKey,merge,pricesCSV,derive,instrument,canon,date};
+// Preserve existing imported IDs, so adding a public price source never duplicates history.
+function navId(product){return /^先進国好配当株式ファンド\(3[ヵカか]月決算型\)$/.test(canon(product.name))?'divdevelop':product.id;}
+const api={navId,parse,decode,positionKey,merge,pricesCSV,derive,instrument,canon,date};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FundPerformance=api;
 })(globalThis);
