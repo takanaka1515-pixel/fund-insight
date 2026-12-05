@@ -78,3 +78,39 @@ test('Fund price alias links saved CSV rows without rewriting their IDs',()=>{
  for(const name of ['先進国好配当株式ファンド（年２回決算型）','先進国好配当株式ファンド（３ヵ月決算型）為替ヘッジあり'])
   assert.equal(p.navId({name,id:'saved-id'}),'saved-id');
 });
+
+test('一括: 楽天のNISA保有、現金分配の区分不明、563A配当（一般株は対象外）',()=>{
+ const {rows}=p.parse([rHeader,rline('2026/11/01','株式投信購入'),
+  rline('2026/11/12','投信分配金',s,'-','-','180','-'),
+  rline('2026/11/12','国内株式配当金','ＧＸ　ＮＡＳ１００　Ｄカバコ','-','-','90','-'),
+  rline('2026/11/12','国内株式配当金','別の株式','-','-','50','-')].join('\n'));
+ const {assets,dividends}=p.bulkPlan({rows,reported:{sp500:{'2026-11-12':10800}}});
+ assert.deepEqual(assets.map(a=>[a.bucket,a.slot,a.units,a.value]),[['nisa','growth',10000,10800]]);
+ assert.deepEqual(dividends.map(d=>[d.fundId,d.amount,d.kind,d.mode,d.decisionMonth]),[['sp500',180,'unknown','receive',null],['563a',90,'unknown','receive',null]]);
+ assert.equal(p.bulkPlan({rows,dividends}).dividends.length,0);
+});
+
+test('一括: 松井の税引後受渡額と再投資額を区別し、前の版の行に新しい明細を補う',()=>{
+ const {rows}=p.parse([mHeader,mline('20261101','購入',20000,10000,20000),mline('20261102','普通分配金',20000,100,0,200,170),mline('20261103','特別分配金',20000,100,0,200,200),mline('20261104','再投資',100,10000,100,120,0)].join('\n'));
+ const legacy=rows.map(({payout,...r})=>r);
+ const upgraded=p.merge(legacy,rows);
+ assert.equal(upgraded.length,4);
+ const plan=p.bulkPlan({rows:upgraded});
+ assert.deepEqual(plan.dividends.map(d=>[d.amount,d.kind,d.mode,d.grossAmount]),[[170,'ordinary','receive',200],[200,'special','receive',200],[100,'unknown','reinvest',120]]);
+ assert.equal(plan.assets[0].units,20100);
+ assert.equal(plan.assets[0].bucket,'income');
+ const overlap=p.bulkPlan({rows:upgraded,assets:[{fundId:'wcm',broker:'matsui',bucket:'income'}],dividends:[{fundId:'wcm',broker:'matsui',mode:'receive',date:'2026-11-02',amount:170}]});
+ assert.equal(overlap.assets.length,0);
+ assert.deepEqual(overlap.dividends.map(d=>d.amount),[100]);
+ assert.equal(overlap.review.length,3);
+});
+
+test('一括: 不足した開始残高・価格なしは登録せず、手入力のNISAと課税口座を混ぜない',()=>{
+ const {rows}=p.parse([rHeader,rline('2026/11/01','株式投信解約',s,'10000','4000','4000','-'),rline('2026/11/01','株式投信購入','銘柄Z','-','5000','-','4000','特定')].join('\n'));
+ const unresolved=p.bulkPlan({rows});
+ assert.equal(unresolved.assets.length,0);
+ assert.equal(unresolved.review.length,2);
+ const solved=p.bulkPlan({rows,reported:{['fund:'+p.canon('銘柄Z')]:{'2026-11-01':12000}},assets:[{broker:'rakuten',name:'銘柄Z',bucket:'nisa'}]});
+ assert.equal(solved.assets[0].value,6000);
+ assert.equal(solved.assets[0].bucket,'other');
+});
