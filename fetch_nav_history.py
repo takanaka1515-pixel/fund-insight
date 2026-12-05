@@ -145,12 +145,65 @@ def fetch(item: tuple) -> tuple:
         return code,None
 
 
+BANK_LIST = "https://fs.bk.mufg.jp/webasp/mufg/fund/search/fundlist/json/fundlist_result.json"
+
+def bank_catalog(text: str) -> list:
+    """eMAXIS Slim yen funds only, identified by unique distributor and association codes."""
+    import collections
+    rows=json.loads(text)["List"]
+    out=[]
+    for r in rows:
+        name=norm(r.get("F_Name",""))
+        bank,code=r.get("F_Code",""),r.get("Assosiation_Code","")
+        if not (re.match(r"^eMAXIS Slim ",name,re.I) and r.get("Company")=="三菱UFJアセットマネジメント"
+                and r.get("Foreign_T")==r.get("Unit_T")=="0" and r.get("Stop_Sell")=="0"
+                and re.fullmatch(r"[0-9]{8}",bank) and re.fullmatch(r"[0-9A-Z]{8}",code)):
+            continue
+        # Do not substitute separately named/currency share classes.
+        out.append({"id":"nav-"+code.lower(),"code":code,"label":name,
+                    "url":BANK+"m"+bank+".csv","unit":10000})
+    codes=collections.Counter(r["code"] for r in out)
+    return [r for r in out if codes[r["code"]]==1]
+
+def fetch_bank_row(row: dict):
+    try:
+        data=parse_csv("bank",read(row["url"]))
+        if len(data)<10 or max(data)>dt.date.today().isoformat():
+            raise ValueError("unexpected bank NAV history")
+        return row,data
+    except (OSError,ValueError,KeyError,IndexError,StopIteration,TypeError) as e:
+        print(f'{row["code"]}: {e}; keeping previously verified values')
+        return row,None
+
+def refresh_bank(series:dict, previous: dict) -> list:
+    catalog={r["id"]:r for r in previous.get("catalog",[]) if isinstance(r,dict) and "id" in r}
+    try:
+        candidates=bank_catalog(read(BANK_LIST))
+    except (OSError,ValueError,KeyError,TypeError) as e:
+        print(f"eMAXIS Slim catalog: {e}; keeping previous catalog")
+        candidates=[]
+    # Maintain the original verified fund even if the catalogue download fails.
+    seed={"id":"nav-03319172","code":"03319172","label":"eMAXIS Slim 先進国株式インデックス（除く日本）",
+          "url":BANK+"m00355020.csv","unit":10000}
+    if not any(r["code"]==seed["code"] for r in candidates):
+        candidates.append(seed)
+    # S&P500 and All Country already have their own established identifiers and coverage.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        for row,data in pool.map(fetch_bank_row,[r for r in candidates if r["code"] not in {"03311187","0331418A"}]):
+            if data is None: continue
+            old=dict(series.get(row["id"],{}).get("prices",[]))
+            old.update(data)
+            series[row["id"]]={"unit":10000,"source":row["url"],"prices":sorted(old.items())}
+            catalog[row["id"]]=row
+            print(f'{row["code"]}: {len(data)} verified days, {max(data)}')
+    return [catalog[k] for k in sorted(catalog)]
+
 def main() -> None:
     try:
         previous=json.loads(OUT.read_text(encoding="utf-8"))
         series=previous.get("series",{}) if previous.get("schemaVersion")==1 else {}
     except (OSError, ValueError, TypeError):
-        series={}
+        series={}; previous={}
     with ThreadPoolExecutor(max_workers=6) as pool:
         for code, result in pool.map(fetch,SOURCES.items()):
             if result is None:
@@ -160,6 +213,14 @@ def main() -> None:
             old.update(data)
             series[code]={"unit":10000,"source":url,"prices":sorted(old.items())}
             print(f"{code}: {len(data)} verified days, {max(data)}")
+    catalog=refresh_bank(series,previous)
+    # Explicit dated close cross-checked in SBI's Dec 4 prior-close field and the Dec 3 exchange report.
+    # No other days are inferred from the adjacent close or from ETF NAV.
+    last_563=series.get("563a",{})
+    historic_563=dict(last_563.get("prices",[]))
+    historic_563.setdefault("2026-12-03",954)
+    series["563a"]={"unit":1,"source":last_563.get("source","https://www.sbisec.co.jp/"),
+                    "prices":sorted(historic_563.items())}
     # For ETF prices, archive only the exchange close from the existing verified public feed.
     try:
         latest = json.loads((ROOT/"prices.json").read_text(encoding="utf-8"))
@@ -170,12 +231,16 @@ def main() -> None:
             if day>dt.date.today():
                 continue
             data=dict(series.get("563a",{}).get("prices",[]))
+            if q.get("previousCloseDate") and q.get("previousClose"):
+                prior=dt.date.fromisoformat(q["previousCloseDate"])
+                if dt.date(2026,4,23)<=prior<day and prior.isoformat() not in data:
+                    point(data,prior,q["previousClose"])
             if day.isoformat() not in data:
                 point(data,day,q["price"])
             series["563a"]={"unit":1,"source":q.get("sourceUrl",""),"prices":sorted(data.items())}
     except (OSError, ValueError, TypeError, KeyError):
         pass
-    OUT.write_text(json.dumps({"schemaVersion":1,"series":series},ensure_ascii=False,separators=(",",":"),sort_keys=True)+"\n",encoding="utf-8")
+    OUT.write_text(json.dumps({"schemaVersion":1,"catalog":catalog,"series":series},ensure_ascii=False,separators=(",",":"),sort_keys=True)+"\n",encoding="utf-8")
 
 
 if __name__=="__main__":

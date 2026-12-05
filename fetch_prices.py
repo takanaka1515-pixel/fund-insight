@@ -285,8 +285,15 @@ def from_sbi_etf(fid: str) -> dict:
     if not m:
         raise ValueError("563Aの東証終値マーク・基準日を確認できません")
     price, y, month, day = m.groups()
-    return make_quote(fid, f"20{y}-{month}-{day}", int(price.replace(",", "")),
+    result=make_quote(fid, f"20{y}-{month}-{day}", int(price.replace(",", "")),
                       "SBI証券・東証終値（1口）", ETF_SBI)
+    prior=re.search(r"前日終値\s+([1-9][0-9,]*)\s+\((\d{2})/(\d{2})/(\d{2})\)", " ".join(parts[start:start+60]))
+    if prior:
+        p, yy, mm, dd=prior.groups()
+        prior_day=check_day(f"20{yy}-{mm}-{dd}").isoformat()
+        if "2026-04-23"<=prior_day<result["date"]:
+            result.update(previousCloseDate=prior_day,previousClose=int(p.replace(",","")))
+    return result
 
 
 def fetch_quote(fid: str) -> dict:
@@ -337,6 +344,9 @@ def main() -> int:
             if before and before["date"] == quote["date"]:
                 if before["price"] != quote["price"]:
                     raise ValueError("同じ基準日なのに価格が異なります")
+                if quote.get("previousCloseDate") and not before.get("previousCloseDate"):
+                    quotes[fid] = quote
+                    changed += 1
                 print(fid, "確認済み・変更なし", quote["date"])
                 continue
             if before:
