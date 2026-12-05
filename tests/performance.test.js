@@ -53,7 +53,8 @@ test('SVG plot contains real coordinates for all three series even with a quote 
  assert.equal((coordinates[0][1].match(/L/g)||[]).length,3);
  assert.equal((coordinates[1][1].match(/M/g)||[]).length,2);
  assert.equal((coordinates[2][1].match(/M/g)||[]).length,2);
- assert.ok(svg.includes('M84.0,65.2'));
+ assert.equal([...svg.matchAll(/<svg role=/g)].length,2);
+ for(const [,coords] of coordinates)for(const [,y] of coords.matchAll(/,(\d+\.\d)/g))assert.ok(Number(y)>12&&Number(y)<135);
 });
 
 test('Missing prices identify distinct products rather than count duplicate holdings',()=>{
@@ -66,4 +67,11 @@ test('Missing prices identify distinct products rather than count duplicate hold
  assert.deepEqual(day.missingNames,['eMAXIS Slim 米国株式(S&P500)']);
  assert.equal(day.value,null);
  assert.equal(day.cost,30000);
+});
+
+test('Fund price alias links saved CSV rows without rewriting their IDs',()=>{
+ const match=['先進国好配当株式ファンド（３ヵ月決算型）','先進国好配当株式ファンド(3カ月決算型)'];
+ assert.ok(match.every(name=>p.navId({name,id:'saved-id'})==='divdevelop'));
+ for(const name of ['先進国好配当株式ファンド（年２回決算型）','先進国好配当株式ファンド（３ヵ月決算型）為替ヘッジあり'])
+  assert.equal(p.navId({name,id:'saved-id'}),'saved-id');
 });

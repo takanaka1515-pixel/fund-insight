@@ -10,11 +10,14 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from fetch_prices import visible_parts
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "nav_history.json"
 BANK = "https://fs.bk.mufg.jp/webasp/mufg/fund/detail/chart/csv/"
 INVESCO = "https://apl.wealthadvisor.jp/xml/chart/funddata/1999010702.xml"
+DIVDEVELOP = "https://apl.wealthadvisor.jp/xml/chart/funddata/2016020901.xml"
+DIVDEVELOP_TAIL = "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C000CTF9"
 INVESCO_DETAILS = "https://apl.wealthadvisor.jp/webasp/invesco/fund/data/FundDetail.json"
 SOURCES = {
     "sp500": (BANK + "m00355320.csv", "2018-07-03"),
@@ -23,6 +26,7 @@ SOURCES = {
     "the5g": ("https://www.smtam.jp/chart_data/510182/510182.csv", "2021-05-10"),
     "bull43": ("https://www.rakuten-toushin.co.jp/assets/csv/chart_100019.csv", "2015-10-07"),
     "invesco": (INVESCO, "1999-01-07"),
+    "divdevelop": (DIVDEVELOP, "2016-02-09"),
 }
 HEADER = {"年月日", "基準日", "日付"}
 PRICE = {"基準価額", "基準価額(円)"}
@@ -71,12 +75,16 @@ def parse_csv(code: str, text: str) -> dict:
     return data
 
 
-def parse_invesco(text: str) -> dict:
+def parse_wa(code: str, text: str) -> dict:
     if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
         raise ValueError("unexpected document declaration")
     fund = ET.fromstring(text).find("fund")
-    if fund is None or fund.get("code") != "1999010702" or "毎月決算型" not in fund.get("name", ""):
-        raise ValueError("unexpected Invesco share class")
+    codes={"invesco":("1999010702", r"インベスコ\s*世界厳選株式<H無>\(毎月決算型\)"),
+           "divdevelop":("2016020901", r"先進国好配当株式ファンド\(3[ヵカか]月決算型\)") }
+    fund_code, pattern = codes[code]
+    name = norm(fund.get("name", "")) if fund is not None else ""
+    if fund is None or fund.get("code") != fund_code or not re.fullmatch(pattern, name):
+        raise ValueError("unexpected XML share class")
     data = {}
     for row in fund.iter("day"):
         if not row.get("price", "").strip():
@@ -85,11 +93,29 @@ def parse_invesco(text: str) -> dict:
     return data
 
 
+def latest_divdevelop(text: str) -> dict:
+    title=re.search(r"<title\b[^>]*>(.*?)</title>",text,re.I|re.S)
+    if title is None or not re.match(r"先進国好配当株式ファンド\(3[ヵカか]月決算型\)\s*\|",
+        norm(" ".join(visible_parts(title[1])))):
+        raise ValueError("unexpected Rakuten fund title")
+    table=re.search(r"<h3\b[^>]*>\s*<span>基準価額の推移</span>\s*</h3>\s*"
+        r"(?:<!--.*?-->\s*)*<table\b[^>]*>(.*?)</table>",text,re.I|re.S)
+    if table is None:
+        raise ValueError("missing plain NAV table")
+    data={}
+    for y,m,d,p in re.findall(r"(20\d{2})年(\d{2})月(\d{2})日\n([\d,]+)\s*円",
+        "\n".join(visible_parts(table[1]))):
+        point(data,dt.date(int(y),int(m),int(d)),p)
+    if len(data)<3:
+        raise ValueError("insufficient NAV history")
+    return dict(sorted(data.items()))
+
+
 def fetch(item: tuple) -> tuple:
     code, (url, first_day) = item
     try:
         payload = read(url)
-        data = parse_invesco(payload) if code == "invesco" else parse_csv(code, payload)
+        data = parse_wa(code, payload) if code in {"invesco", "divdevelop"} else parse_csv(code, payload)
         if len(data)<200 or min(data) != first_day or max(data) > dt.date.today().isoformat():
             raise ValueError("unexpected history coverage")
         if code == "invesco":
@@ -102,6 +128,15 @@ def fetch(item: tuple) -> tuple:
                 d = dt.datetime.strptime(j["KijyunDate"], "%Y%m%d").date()
                 if max(data)<d.isoformat()<=dt.date.today().isoformat():
                     point(data,d,f["KIJYUNKAGAKU"])
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+        if code == "divdevelop":
+            # The history XML omits the newest session until the following day.
+            try:
+                tail = latest_divdevelop(read(DIVDEVELOP_TAIL))
+                for day, price in tail.items():
+                    if max(data) < day <= dt.date.today().isoformat():
+                        point(data, dt.date.fromisoformat(day), price)
             except (OSError, ValueError, KeyError, TypeError):
                 pass
         return code,(url,data)
