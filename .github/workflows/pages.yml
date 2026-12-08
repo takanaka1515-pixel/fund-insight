@@ -5,7 +5,8 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: '15 14 * * 1-5'  # 平日23:15 JST（日本の祝日も実行対象）
+    - cron: '17 14 * * 1-5'  # 月〜金 23:17 JST
+    - cron: '47 21 * * 1-5'  # 火〜土 06:47 JST：前夜の遅延・起動漏れに備えて再確認
 
 permissions:
   contents: write
