@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-05T06:35:16+00:00",
+  "generatedAt": "2026-12-08T00:08:32+00:00",
   "quotes": [
     {
       "fundId": "sp500",
-      "date": "2026-12-04",
-      "price": 43969,
+      "date": "2026-12-07",
+      "price": 43293,
       "unit": "per10000",
-      "source": "三菱UFJアセットマネジメント公式API",
-      "sourceUrl": "https://developer.am.mufg.jp/fund_information_latest/fund_cd/253266",
+      "source": "SBI証券・公開基準価額一覧（代替）",
+      "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=03311187",
       "name": "eMAXIS Slim 米国株式（S&P500）"
     },
     {
       "fundId": "allcountry",
-      "date": "2026-12-04",
-      "price": 37156,
+      "date": "2026-12-07",
+      "price": 36690,
       "unit": "per10000",
-      "source": "三菱UFJアセットマネジメント公式API",
-      "sourceUrl": "https://developer.am.mufg.jp/fund_information_latest/fund_cd/253425",
+      "source": "SBI証券・公開基準価額一覧（代替）",
+      "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=0331418A",
       "name": "eMAXIS Slim 全世界株式（オール・カントリー）"
     },
     {
       "fundId": "invesco",
-      "date": "2026-12-04",
-      "price": 8624,
+      "date": "2026-12-07",
+      "price": 8582,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C0002EX1",
@@ -31,8 +31,8 @@
     },
     {
       "fundId": "wcm",
-      "date": "2026-12-04",
-      "price": 10795,
+      "date": "2026-12-07",
+      "price": 10648,
       "unit": "per10000",
       "source": "朝日ライフ アセットマネジメント・公式基準価額CSV",
       "sourceUrl": "https://www.alamco.co.jp/fund/csv/171514_price.csv",
@@ -40,8 +40,8 @@
     },
     {
       "fundId": "the5g",
-      "date": "2026-12-04",
-      "price": 11408,
+      "date": "2026-12-07",
+      "price": 10835,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C000LG75",
