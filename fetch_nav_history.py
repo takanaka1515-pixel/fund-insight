@@ -225,10 +225,22 @@ def main() -> None:
     try:
         latest = json.loads((ROOT/"prices.json").read_text(encoding="utf-8"))
         for q in latest.get("quotes",[]):
-            if q.get("fundId")!="563a" or q.get("unit")!="perunit" or "終値" not in q.get("source",""):
-                continue
+            code=q.get("fundId")
             day=dt.date.fromisoformat(q["date"])
-            if day>dt.date.today():
+            if day>dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date():
+                continue
+            if code in SOURCES and q.get("unit")=="per10000":
+                # The separate long-history endpoint can time out. Use the
+                # already verified daily NAV to fill gaps without replacing data.
+                record=series.setdefault(code,{"unit":10000,"source":q["sourceUrl"],"prices":[]})
+                if day.isoformat()>=SOURCES[code][1] and record.get("unit")==10000:
+                    data=dict(record["prices"])
+                    if day.isoformat() not in data:
+                        point(data,day,q["price"])
+                        record["prices"]=sorted(data.items())
+                        print(f"{code}: filled {day} from verified daily NAV")
+                continue
+            if code!="563a" or q.get("unit")!="perunit" or "終値" not in q.get("source",""):
                 continue
             data=dict(series.get("563a",{}).get("prices",[]))
             if q.get("previousCloseDate") and q.get("previousClose"):

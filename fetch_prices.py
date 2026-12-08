@@ -283,7 +283,24 @@ def from_sbi_etf(fid: str) -> dict:
         quote,
     )
     if not m:
-        raise ValueError("563Aの東証終値マーク・基準日を確認できません")
+        # Before the next session, SBI resets the live quote. Its explicitly
+        # dated previous close is still an exchange close, not an intraday/PTS quote.
+        market = parts[start:parts.index("現在値", start)]
+        if not any(p.startswith("東証ETF") for p in market):
+            raise ValueError("563Aの取引市場を確認できません")
+        panel = " ".join(parts[parts.index("現在値", start):][:42])
+        prior = re.search(
+            r"前日終値\s+([1-9][0-9,]*)\s+\((\d{2})/(\d{2})/(\d{2})\)\s+高値(?:\s|$)", panel
+        )
+        if not prior:
+            raise ValueError("563Aの東証終値・基準日を確認できません")
+        p, yy, mm, dd = prior.groups()
+        close_day = check_day(f"20{yy}-{mm}-{dd}")
+        tokyo_today = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+        if not dt.date(2026, 4, 23) <= close_day < tokyo_today or close_day.weekday() > 4:
+            raise ValueError("563Aの前営業日終値の日付が不正です")
+        return make_quote(fid, close_day.isoformat(), int(p.replace(",", "")),
+                          "SBI証券・東証終値（1口、前日終値欄）", ETF_SBI)
     price, y, month, day = m.groups()
     result=make_quote(fid, f"20{y}-{month}-{day}", int(price.replace(",", "")),
                       "SBI証券・東証終値（1口）", ETF_SBI)
