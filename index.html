@@ -76,7 +76,7 @@
 </style>
 </head>
 <body>
-<div class="app"><header class="top"><div class="brand"><div class="mark">投</div><div><h1>投信ログ</h1><small>資産と分配金の推移をチェック</small></div></div><span class="version">v0.23</span></header><main id="main"></main><div class="fine" style="margin:22px 4px 6px">このアプリは端末内で管理する個人用ツールです。証券口座とは直接連携していません。公開価格を取得でき、かつ保有数量・自動更新を設定した資産のみ評価額を更新できます。組入情報と保有数量は自動更新されません。端末データを消す前に「設定」からバックアップしてください。</div></div>
+<div class="app"><header class="top"><div class="brand"><div class="mark">投</div><div><h1>投信ログ</h1><small>資産と分配金の推移をチェック</small></div></div><span class="version">v0.24</span></header><main id="main"></main><div class="fine" style="margin:22px 4px 6px">このアプリは端末内で管理する個人用ツールです。証券口座とは直接連携していません。公開価格を取得でき、かつ保有数量・自動更新を設定した資産のみ評価額を更新できます。組入情報と保有数量は自動更新されません。端末データを消す前に「設定」からバックアップしてください。</div></div>
 <nav class="tabbar" id="tabs" aria-label="メインメニュー"></nav>
 <div id="modal-root"></div>
 <dialog id="perf-zoom" aria-labelledby="perf-zoom-title" onclose="onPerfZoomClosed()">
@@ -353,7 +353,7 @@ async function refreshAllPrices(){await Promise.all([loadPrices(),loadPerformanc
 async function loadPerformanceHistory(force=false){
  if(performanceLoaded&&!force)return;performanceLoaded=true;
  try{
-  const r=await fetch('./nav_history.json',{cache:'no-cache'});if(!r.ok)return;
+  const r=await fetch('./nav_history.json'+(force?'?bust='+Date.now():''),{cache:force?'no-store':'no-cache'});if(!r.ok)return;
   const j=await r.json();if(j?.schemaVersion!==1||typeof j.series!=='object')return;
   priceCatalog=Array.isArray(j.catalog)?j.catalog.filter(r=>r&&/^nav-[0-9a-z]{8}$/.test(r.id)&&/^[0-9A-Z]{8}$/.test(r.code)&&r.id==='nav-'+r.code.toLowerCase()&&r.unit===10000&&typeof r.label==='string'):[];
   for(const [id,s] of Object.entries(j.series)){
@@ -1466,6 +1466,15 @@ function saveCandidates(){
 render();
 loadPrices();
 loadPerformanceHistory();
+// An iPhone home-screen app may resume without reloading the page.
+let lastForegroundPriceCheck=Date.now();
+function recheckPricesOnReturn(){
+ if(document.visibilityState!=='visible'||Date.now()-lastForegroundPriceCheck<60_000)return;
+ lastForegroundPriceCheck=Date.now();
+ void refreshAllPrices();
+}
+document.addEventListener('visibilitychange',recheckPricesOnReturn);
+window.addEventListener('pageshow',event=>{if(event.persisted)recheckPricesOnReturn();});
 </script>
 </body>
 </html>
