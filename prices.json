@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-08T00:11:00+00:00",
+  "generatedAt": "2026-12-09T00:29:08+00:00",
   "quotes": [
     {
       "fundId": "sp500",
-      "date": "2026-12-07",
-      "price": 43293,
+      "date": "2026-12-08",
+      "price": 42745,
       "unit": "per10000",
       "source": "SBI証券・公開基準価額一覧（代替）",
       "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=03311187",
@@ -13,8 +13,8 @@
     },
     {
       "fundId": "allcountry",
-      "date": "2026-12-07",
-      "price": 36690,
+      "date": "2026-12-08",
+      "price": 36291,
       "unit": "per10000",
       "source": "SBI証券・公開基準価額一覧（代替）",
       "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=0331418A",
@@ -22,8 +22,8 @@
     },
     {
       "fundId": "invesco",
-      "date": "2026-12-07",
-      "price": 8582,
+      "date": "2026-12-08",
+      "price": 8497,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C0002EX1",
@@ -31,8 +31,8 @@
     },
     {
       "fundId": "wcm",
-      "date": "2026-12-07",
-      "price": 10648,
+      "date": "2026-12-08",
+      "price": 10487,
       "unit": "per10000",
       "source": "朝日ライフ アセットマネジメント・公式基準価額CSV",
       "sourceUrl": "https://www.alamco.co.jp/fund/csv/171514_price.csv",
@@ -40,8 +40,8 @@
     },
     {
       "fundId": "the5g",
-      "date": "2026-12-07",
-      "price": 10835,
+      "date": "2026-12-08",
+      "price": 10596,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C000LG75",
@@ -49,7 +49,7 @@
     },
     {
       "fundId": "563a",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "price": 925,
       "unit": "perunit",
       "source": "SBI証券・東証終値（1口、前日終値欄）",
