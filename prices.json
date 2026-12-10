@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10T04:50:48+00:00",
+  "generatedAt": "2026-12-10T10:09:48+00:00",
   "quotes": [
     {
       "fundId": "sp500",
@@ -31,8 +31,8 @@
     },
     {
       "fundId": "wcm",
-      "date": "2026-12-09",
-      "price": 10551,
+      "date": "2026-12-10",
+      "price": 10600,
       "unit": "per10000",
       "source": "朝日ライフ アセットマネジメント・公式基準価額CSV",
       "sourceUrl": "https://www.alamco.co.jp/fund/csv/171514_price.csv",
@@ -49,12 +49,14 @@
     },
     {
       "fundId": "563a",
-      "date": "2026-12-09",
-      "price": 908,
+      "date": "2026-12-10",
+      "price": 910,
       "unit": "perunit",
-      "source": "SBI証券・東証終値（1口、前日終値欄）",
+      "source": "SBI証券・東証終値（1口）",
       "sourceUrl": "https://www.sbisec.co.jp/ETGate/WPLETsiR001Control/WPLETsiR001Ilst10/getDetailOfStockPriceJP?OutSide=on&exchange_code=JPN&getFlg=on&stock_sec_code_mul=563A",
-      "name": "グローバルX NASDAQ100・デイリー・カバード・コール ETF"
+      "name": "グローバルX NASDAQ100・デイリー・カバード・コール ETF",
+      "previousCloseDate": "2026-12-09",
+      "previousClose": 908
     }
   ]
 }
