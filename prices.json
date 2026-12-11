@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-10T10:09:48+00:00",
+  "generatedAt": "2026-12-11T06:55:05+00:00",
   "quotes": [
     {
       "fundId": "sp500",
-      "date": "2026-12-09",
-      "price": 43104,
+      "date": "2026-12-10",
+      "price": 43164,
       "unit": "per10000",
       "source": "SBI証券・公開基準価額一覧（代替）",
       "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=03311187",
@@ -13,8 +13,8 @@
     },
     {
       "fundId": "allcountry",
-      "date": "2026-12-09",
-      "price": 36534,
+      "date": "2026-12-10",
+      "price": 36599,
       "unit": "per10000",
       "source": "SBI証券・公開基準価額一覧（代替）",
       "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=0331418A",
@@ -22,8 +22,8 @@
     },
     {
       "fundId": "invesco",
-      "date": "2026-12-09",
-      "price": 8529,
+      "date": "2026-12-10",
+      "price": 8604,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C0002EX1",
@@ -40,8 +40,8 @@
     },
     {
       "fundId": "the5g",
-      "date": "2026-12-09",
-      "price": 10733,
+      "date": "2026-12-10",
+      "price": 10710,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C000LG75",
@@ -49,14 +49,14 @@
     },
     {
       "fundId": "563a",
-      "date": "2026-12-10",
-      "price": 910,
+      "date": "2026-12-11",
+      "price": 886,
       "unit": "perunit",
       "source": "SBI証券・東証終値（1口）",
       "sourceUrl": "https://www.sbisec.co.jp/ETGate/WPLETsiR001Control/WPLETsiR001Ilst10/getDetailOfStockPriceJP?OutSide=on&exchange_code=JPN&getFlg=on&stock_sec_code_mul=563A",
       "name": "グローバルX NASDAQ100・デイリー・カバード・コール ETF",
-      "previousCloseDate": "2026-12-09",
-      "previousClose": 908
+      "previousCloseDate": "2026-12-10",
+      "previousClose": 910
     }
   ]
 }
