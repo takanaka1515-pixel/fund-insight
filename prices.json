@@ -1,29 +1,29 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T09:42:32+00:00",
+  "generatedAt": "2026-12-16T21:59:16+00:00",
   "quotes": [
     {
       "fundId": "sp500",
-      "date": "2026-12-15",
-      "price": 41752,
+      "date": "2026-12-16",
+      "price": 41176,
       "unit": "per10000",
-      "source": "三菱UFJアセットマネジメント公式API",
-      "sourceUrl": "https://developer.am.mufg.jp/fund_information_latest/fund_cd/253266",
+      "source": "SBI証券・公開基準価額一覧（代替）",
+      "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=03311187",
       "name": "eMAXIS Slim 米国株式（S&P500）"
     },
     {
       "fundId": "allcountry",
-      "date": "2026-12-15",
-      "price": 35476,
+      "date": "2026-12-16",
+      "price": 35012,
       "unit": "per10000",
-      "source": "三菱UFJアセットマネジメント公式API",
-      "sourceUrl": "https://developer.am.mufg.jp/fund_information_latest/fund_cd/253425",
+      "source": "SBI証券・公開基準価額一覧（代替）",
+      "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=0331418A",
       "name": "eMAXIS Slim 全世界株式（オール・カントリー）"
     },
     {
       "fundId": "invesco",
-      "date": "2026-12-15",
-      "price": 8325,
+      "date": "2026-12-16",
+      "price": 8202,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C0002EX1",
@@ -40,8 +40,8 @@
     },
     {
       "fundId": "the5g",
-      "date": "2026-12-15",
-      "price": 10396,
+      "date": "2026-12-16",
+      "price": 10313,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C000LG75",
