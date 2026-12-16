@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-15T15:55:29+00:00",
+  "generatedAt": "2026-12-16T06:52:12+00:00",
   "quotes": [
     {
       "fundId": "sp500",
@@ -49,14 +49,14 @@
     },
     {
       "fundId": "563a",
-      "date": "2026-12-15",
-      "price": 904,
+      "date": "2026-12-16",
+      "price": 899,
       "unit": "perunit",
       "source": "SBI証券・東証終値（1口）",
       "sourceUrl": "https://www.sbisec.co.jp/ETGate/WPLETsiR001Control/WPLETsiR001Ilst10/getDetailOfStockPriceJP?OutSide=on&exchange_code=JPN&getFlg=on&stock_sec_code_mul=563A",
       "name": "グローバルX NASDAQ100・デイリー・カバード・コール ETF",
-      "previousCloseDate": "2026-12-14",
-      "previousClose": 909
+      "previousCloseDate": "2026-12-15",
+      "previousClose": 904
     }
   ]
 }
