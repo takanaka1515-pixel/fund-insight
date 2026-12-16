@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T06:52:12+00:00",
+  "generatedAt": "2026-12-16T09:42:32+00:00",
   "quotes": [
     {
       "fundId": "sp500",
@@ -31,8 +31,8 @@
     },
     {
       "fundId": "wcm",
-      "date": "2026-12-15",
-      "price": 10319,
+      "date": "2026-12-16",
+      "price": 10257,
       "unit": "per10000",
       "source": "朝日ライフ アセットマネジメント・公式基準価額CSV",
       "sourceUrl": "https://www.alamco.co.jp/fund/csv/171514_price.csv",
