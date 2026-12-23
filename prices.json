@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-22T20:07:06+00:00",
+  "generatedAt": "2026-12-23T19:45:48+00:00",
   "quotes": [
     {
       "fundId": "sp500",
-      "date": "2026-12-22",
-      "price": 43855,
+      "date": "2026-12-23",
+      "price": 43675,
       "unit": "per10000",
       "source": "SBI証券・公開基準価額一覧（代替）",
       "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=03311187",
@@ -13,8 +13,8 @@
     },
     {
       "fundId": "allcountry",
-      "date": "2026-12-22",
-      "price": 36835,
+      "date": "2026-12-23",
+      "price": 36685,
       "unit": "per10000",
       "source": "SBI証券・公開基準価額一覧（代替）",
       "sourceUrl": "https://site0.sbisec.co.jp/marble/fund/history/standardprice.do?fund_sec_code=0331418A",
@@ -22,8 +22,8 @@
     },
     {
       "fundId": "invesco",
-      "date": "2026-12-22",
-      "price": 8494,
+      "date": "2026-12-23",
+      "price": 8373,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C0002EX1",
@@ -31,8 +31,8 @@
     },
     {
       "fundId": "wcm",
-      "date": "2026-12-22",
-      "price": 10866,
+      "date": "2026-12-23",
+      "price": 10768,
       "unit": "per10000",
       "source": "朝日ライフ アセットマネジメント・公式基準価額CSV",
       "sourceUrl": "https://www.alamco.co.jp/fund/csv/171514_price.csv",
@@ -40,8 +40,8 @@
     },
     {
       "fundId": "the5g",
-      "date": "2026-12-22",
-      "price": 11215,
+      "date": "2026-12-23",
+      "price": 11001,
       "unit": "per10000",
       "source": "楽天証券・公開基準価額の推移",
       "sourceUrl": "https://www.rakuten-sec.co.jp/web/fund/detail/?ID=JP90C000LG75",
@@ -49,14 +49,14 @@
     },
     {
       "fundId": "563a",
-      "date": "2026-12-22",
-      "price": 951,
+      "date": "2026-12-23",
+      "price": 941,
       "unit": "perunit",
       "source": "SBI証券・東証終値（1口）",
       "sourceUrl": "https://www.sbisec.co.jp/ETGate/WPLETsiR001Control/WPLETsiR001Ilst10/getDetailOfStockPriceJP?OutSide=on&exchange_code=JPN&getFlg=on&stock_sec_code_mul=563A",
       "name": "グローバルX NASDAQ100・デイリー・カバード・コール ETF",
-      "previousCloseDate": "2026-12-21",
-      "previousClose": 963
+      "previousCloseDate": "2026-12-22",
+      "previousClose": 951
     }
   ]
 }
